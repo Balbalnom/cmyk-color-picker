@@ -100,14 +100,16 @@ function createProgram(gl: WebGL2RenderingContext, vertex: string, fragment: str
   return { program, uniform: (name: string) => gl.getUniformLocation(program, name) };
 }
 
-const toPng = () => Promise.reject(new Error('Saving the picture is not available yet.'));
-
 export function createStage(canvas: HTMLCanvasElement): Stage {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
   if (!gl) {
     const message = document.createElement('p');
     message.textContent = 'This picture needs WebGL2, which this browser does not support or has turned off.';
     canvas.replaceWith(message);
+    const toPng = () =>
+      Promise.reject(
+        new Error('The picture cannot be saved: it needs WebGL2, which this browser does not support or has turned off.'),
+      );
     return { setScene() {}, onPick() {}, toPng, dispose: () => message.replaceWith(canvas) };
   }
 
@@ -151,7 +153,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   let picked: Spot | null = null;
   let needsDraw = false;
 
-  const draw = ({ swatches, current, settings, inks, suggestions }: Scene) => {
+  /** withMarks is false for the saved picture, which shows neither the marker nor the suggestion spots. */
+  const draw = ({ swatches, current, settings, inks, suggestions }: Scene, withMarks: boolean) => {
     const { width, height } = canvas;
     gl.viewport(0, 0, width, height);
 
@@ -184,16 +187,18 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       gl.uniform1f(inkPass.uniform('size'), size);
       drawShape(ink, 0, markerMesh);
     };
-    // A dark outline, a rim of bare paper, then the marker's own inks.
-    const centre = picked?.point ?? blobPosition(current);
-    drawMark(centre, MARKER_OUTLINE, [0, 0, 0, 1]);
-    drawMark(centre, MARKER_PAPER, [0, 0, 0, 0]);
-    drawMark(centre, 1, [current.c, current.m, current.y, current.k]);
-    // Over the marker, which is larger, so every spot can be seen and clicked.
-    for (const suggestion of suggestions) {
-      const { c, m, y, k } = suggestion;
-      drawMark(blobPosition(suggestion), SPOT_PAPER, [0, 0, 0, 0]);
-      drawMark(blobPosition(suggestion), SPOT, [c, m, y, k]);
+    if (withMarks) {
+      // A dark outline, a rim of bare paper, then the marker's own inks.
+      const centre = picked?.point ?? blobPosition(current);
+      drawMark(centre, MARKER_OUTLINE, [0, 0, 0, 1]);
+      drawMark(centre, MARKER_PAPER, [0, 0, 0, 0]);
+      drawMark(centre, 1, [current.c, current.m, current.y, current.k]);
+      // Over the marker, which is larger, so every spot can be seen and clicked.
+      for (const suggestion of suggestions) {
+        const { c, m, y, k } = suggestion;
+        drawMark(blobPosition(suggestion), SPOT_PAPER, [0, 0, 0, 0]);
+        drawMark(blobPosition(suggestion), SPOT, [c, m, y, k]);
+      }
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -233,7 +238,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       view.yaw += SPIN_SPEED * seconds;
       needsDraw = true;
     }
-    if (needsDraw) draw(scene);
+    if (needsDraw) draw(scene, true);
     needsDraw = false;
   };
   let frame = requestAnimationFrame(tick);
@@ -318,7 +323,13 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     onPick(cb) {
       pick = cb;
     },
-    toPng,
+    toPng: () =>
+      new Promise((resolve, reject) => {
+        if (scene) draw(scene, false);
+        // toBlob copies the canvas before it returns, so the marks are back before the browser shows a frame.
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be saved.'))));
+        if (scene) draw(scene, true);
+      }),
     dispose() {
       cancelAnimationFrame(frame);
       listeners.abort();
