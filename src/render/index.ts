@@ -16,7 +16,7 @@ import { DOT_GLSL, PLATE_OFFSETS, SCREEN_ANGLES } from './screen';
 
 const SPIN_SPEED = 0.25; // radians per second
 const DRAG_SPEED = 0.008; // radians per CSS pixel
-const CLICK_SLOP = 4; // CSS pixels
+const CLICK_SLOP = 8; // CSS pixels
 
 const INK_VERTEX = `#version 300 es
 in vec3 position;
@@ -211,7 +211,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
       needsDraw = true;
     }
-    if (scene.settings.spin && !drag && !reducedMotion.matches) {
+    if (scene.settings.spin && !hovering && !drag && !reducedMotion.matches) {
       view.yaw += SPIN_SPEED * seconds;
       needsDraw = true;
     }
@@ -220,24 +220,51 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   };
   let frame = requestAnimationFrame(tick);
 
-  let drag: { startX: number; startY: number; x: number; y: number; turning: boolean } | null = null;
+  let hovering = false;
+  /** `spot` is what the button went down on. */
+  let drag: {
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+    turning: boolean;
+    spot: ReturnType<typeof pickSpot>;
+  } | null = null;
   const listeners = new AbortController();
   const listen = (
-    type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
+    type: 'pointerenter' | 'pointerleave' | 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
     handle: (e: PointerEvent) => void,
   ) => canvas.addEventListener(type, handle, { signal: listeners.signal });
 
+  const endDrag = () => {
+    drag = null;
+    canvas.style.cursor = 'crosshair';
+  };
+
   // Sideways swipes turn the cube; vertical ones still scroll the page on a phone.
   canvas.style.touchAction = 'pan-y';
+  canvas.style.cursor = 'crosshair';
+  listen('pointerenter', (e) => {
+    if (e.pointerType !== 'touch') hovering = true;
+  });
+  listen('pointerleave', (e) => {
+    if (e.pointerType !== 'touch') hovering = false;
+  });
   listen('pointerdown', (e) => {
-    if (!e.isPrimary || e.button !== 0) return;
+    if (!scene || !e.isPrimary || e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
-    drag = { startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, turning: false };
+    const box = canvas.getBoundingClientRect();
+    const unit = (2 * FRAME) / Math.min(box.width, box.height);
+    const x = (e.clientX - box.left - box.width / 2) * unit;
+    const y = (box.top + box.height / 2 - e.clientY) * unit;
+    const spot = pickSpot(regions, scene.swatches.map(({ cmyk }) => cmyk), view, x, y);
+    drag = { startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, turning: false, spot };
   });
   listen('pointermove', (e) => {
     if (!drag || !e.isPrimary) return;
     drag.turning ||= Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > CLICK_SLOP;
     if (!drag.turning) return;
+    canvas.style.cursor = 'grabbing';
     view.yaw += (e.clientX - drag.x) * DRAG_SPEED;
     const pitch = view.pitch + (e.clientY - drag.y) * DRAG_SPEED;
     view.pitch = Math.min(Math.PI / 2, Math.max(-Math.PI / 2, pitch));
@@ -247,21 +274,13 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   });
   listen('pointerup', (e) => {
     if (!drag || !e.isPrimary) return;
-    const clicked = !drag.turning;
-    drag = null;
-    if (!clicked || !scene) return;
-    const box = canvas.getBoundingClientRect();
-    const unit = (2 * FRAME) / Math.min(box.width, box.height);
-    const x = (e.clientX - box.left - box.width / 2) * unit;
-    const y = (box.top + box.height / 2 - e.clientY) * unit;
-    const spot = pickSpot(regions, scene.swatches.map(({ cmyk }) => cmyk), view, x, y);
-    if (!spot) return;
+    const { turning, spot } = drag;
+    endDrag();
+    if (turning || !spot) return;
     picked = spot;
     pick(spot.cmyk);
   });
-  listen('pointercancel', () => {
-    drag = null;
-  });
+  listen('pointercancel', endDrag);
 
   return {
     setScene(next) {
