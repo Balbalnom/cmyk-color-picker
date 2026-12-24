@@ -17,6 +17,6 @@ export type Scene = { swatches: Swatch[]; current: CMYK; settings: PrintSettings
 
 export type Stage = {
   setScene(scene: Scene): void;
-  onPick(cb: (id: string) => void): void;
+  onPick(cb: (cmyk: CMYK) => void): void;
   dispose(): void;
 };

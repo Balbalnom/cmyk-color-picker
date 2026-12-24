@@ -8,7 +8,7 @@ import {
   MARKER_SIZE,
   type Vec3,
   blobPosition,
-  pickMesh,
+  pickSpot,
   viewAxes,
 } from './layout';
 import { regionMeshes, roundedBoxMesh } from './regions';
@@ -56,8 +56,9 @@ const PALETTE = DB16.map(({ cmyk }) => blobPosition(cmyk));
 
 /** Whether a mesh hides the point both from the front and from the back. */
 function contains(mesh: number[], [x, y, z]: Vec3): boolean {
-  const probe = [x - 0.01, y - 0.01, z, x + 0.02, y - 0.01, z, x - 0.01, y + 0.02, z];
-  return pickMesh([mesh, probe], FRONT, x, y) === 0 && pickMesh([mesh, probe], BACK, -x, y) === 0;
+  const front = pickSpot([mesh], [WHITE], FRONT, x, y);
+  const back = pickSpot([mesh], [WHITE], BACK, -x, y);
+  return !!front && !!back && front.point[2] > z && back.point[2] < z;
 }
 
 const isInCube = (mesh: number[]) => mesh.every((v) => Math.abs(v) <= 0.5 + 1e-9);
@@ -119,16 +120,29 @@ describe('regionMeshes', () => {
   });
 });
 
-test('pickMesh returns the visible region nearest the viewer, and nothing on empty paper', () => {
-  const regions = regionMeshes([BLACK, CYAN, WHITE].map(blobPosition));
-  // From the front, white hides black on the right; from behind it is the other way round.
-  expect(pickMesh(regions, FRONT, 0.3, 0)).toBe(2);
-  expect(pickMesh(regions, FRONT, -0.3, 0)).toBe(1);
-  expect(pickMesh(regions, BACK, -0.3, 0)).toBe(0);
-  expect(pickMesh(regions, FRONT, 0.49, 0.49)).toBe(-1);
+describe('pickSpot', () => {
+  const CUBE = roundedBoxMesh(0.5, 0.1);
+  const SMALL = roundedBoxMesh(0.2, 0.1);
+  const expectInks = (actual: CMYK, { c, m, y, k }: CMYK) => {
+    expect([actual.c, actual.m, actual.y, actual.k].map((v) => +v.toFixed(9))).toEqual([c, m, y, k]);
+  };
 
-  const turned = { yaw: 0.6, pitch: 0.5 };
-  const [right, up] = viewAxes(turned).map((axis) => 0.4 * (axis[1] + axis[2] - axis[0]));
-  expect(pickMesh(regions, turned, right, up)).toBe(1);
-  expect(pickMesh(regions, turned, 0.95, 0.95)).toBe(-1);
+  test('returns the inks of a single shape, counted once, and nothing on bare paper', () => {
+    const ink = { c: 0.1, m: 0.2, y: 0.3, k: 0.4 };
+    expectInks(pickSpot([CUBE, SMALL], [ink, BLACK], FRONT, 0.4, 0.1)!.cmyk, ink);
+    expect(pickSpot([CUBE, SMALL], [ink, BLACK], FRONT, 0.6, 0.1)).toBeNull();
+  });
+
+  test('adds up C, M and Y to at most 1, and prints K only on what is still bare', () => {
+    const inks = [{ c: 0.1, m: 0.7, y: 0, k: 0.5 }, { c: 0.2, m: 0.6, y: 0.3, k: 0.4 }];
+    expectInks(pickSpot([CUBE, SMALL], inks, FRONT, 0.1, 0.1)!.cmyk, { c: 0.3, m: 1, y: 0.3, k: 0.7 });
+  });
+
+  test('returns the point of the front surface that is seen there, at any angle', () => {
+    const view = { yaw: 0.6, pitch: 0.5 };
+    const seen: Vec3 = [0.1, -0.2, 0.5];
+    const [x, y] = viewAxes(view).map((axis) => axis[0] * seen[0] + axis[1] * seen[1] + axis[2] * seen[2]);
+    const { point } = pickSpot([CUBE, SMALL], [CYAN, BLACK], view, x, y)!;
+    point.forEach((v, i) => expect(v).toBeCloseTo(seen[i], 9));
+  });
 });

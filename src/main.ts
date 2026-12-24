@@ -13,10 +13,8 @@ let state: AppState = loadState() ?? {
 const stage = createStage(document.querySelector<HTMLCanvasElement>('#stage')!);
 const controls = mountControls(document.querySelector<HTMLElement>('#controls')!, state, apply);
 
-const swatches = () => [...DB16, ...state.saved];
-
 function render() {
-  stage.setScene({ swatches: swatches(), current: state.current, settings: state.settings });
+  stage.setScene({ swatches: [...DB16, ...state.saved], current: state.current, settings: state.settings });
 }
 
 function apply(next: AppState) {
@@ -26,9 +24,6 @@ function apply(next: AppState) {
   saveState(state);
 }
 
-stage.onPick((id) => {
-  const picked = swatches().find((swatch) => swatch.id === id);
-  if (picked) apply({ ...state, current: picked.cmyk });
-});
+stage.onPick((current) => apply({ ...state, current }));
 
 render();
