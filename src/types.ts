@@ -4,7 +4,10 @@ export type RGB = { r: number; g: number; b: number };
 /** Channels 0–1. */
 export type CMYK = { c: number; m: number; y: number; k: number };
 
-export type Swatch = { id: string; name: string; cmyk: CMYK };
+export type Finish = 'gloss' | 'matt' | 'metallic';
+
+/** No finish means matt. */
+export type Swatch = { id: string; name: string; cmyk: CMYK; finish?: Finish };
 
 export type InkSet = { c: RGB; m: RGB; y: RGB; k: RGB; paper: RGB };
 
@@ -22,6 +25,8 @@ export type PrintSettings = {
 
 export type AppState = {
   current: CMYK;
+  /** The finish of the current color. */
+  finish: Finish;
   saved: Swatch[];
   settings: PrintSettings;
   /** The built-in or imported palette, shown together with the saved swatches. */

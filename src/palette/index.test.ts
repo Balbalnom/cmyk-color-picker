@@ -52,6 +52,19 @@ test('ids are unique across imports and ignore ids in the file', () => {
   for (const id of ids) expect(id).toMatch(/^import-/);
 });
 
+test('JSON keeps finishes, and the same color in two finishes stays two colors', () => {
+  const [color] = named('Red');
+  const swatches: Swatch[] = [{ ...color, finish: 'gloss' }, { ...color, finish: 'metallic' }, color, { ...color, finish: 'matt' }];
+  const finishes = parsed(formatPalette('A', swatches, 'json')).swatches.map(({ finish }) => finish);
+  // No finish means matt, so the last one is a repeat.
+  expect(finishes).toEqual(['gloss', 'metallic', undefined]);
+});
+
+test('an unknown finish in JSON is read as matt', () => {
+  const [{ finish }] = parsed(jsonWith({ ...named('Red')[0], finish: 'satin' })).swatches;
+  expect(finish).toBeUndefined();
+});
+
 const jsonWith = (swatch: unknown) => JSON.stringify({ name: 'A', swatches: [swatch] });
 
 test.each([

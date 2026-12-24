@@ -1,5 +1,5 @@
 import { cmykToRgb, hexToRgb, rgbToCmyk, rgbToHex } from '../color';
-import type { Swatch } from '../types';
+import type { Finish, Swatch } from '../types';
 
 // Formats, checked against:
 // - GIMP .gpl: https://developer.gimp.org/core/standards/gpl/
@@ -15,6 +15,11 @@ type Failure = { error: string };
 type Color = Omit<Swatch, 'id'>;
 type Contents = { name?: string; colors: Color[] };
 
+const FINISHES: Finish[] = ['gloss', 'matt', 'metallic'];
+
+/** Returns undefined, which means matt, for anything that is not a finish. */
+export const readFinish = (value: unknown) => FINISHES.find((finish) => finish === value);
+
 /** Swatch names come from the file as they are: show them as text, never as HTML. */
 export function parsePalette(text: string, fileName = ''): Palette | Failure {
   const start = text.trimStart();
@@ -28,29 +33,30 @@ export function parsePalette(text: string, fileName = ''): Palette | Failure {
       : parseHexList(lines);
   if ('error' in contents) return contents;
 
-  const byCmyk = new Map<string, Color>();
+  // The same color in two finishes is two colors.
+  const unique = new Map<string, Color>();
   for (const color of contents.colors) {
     const { c, m, y, k } = color.cmyk;
-    const key = [c, m, y, k].join();
-    if (!byCmyk.has(key)) byCmyk.set(key, color);
+    const key = [c, m, y, k, color.finish ?? 'matt'].join();
+    if (!unique.has(key)) unique.set(key, color);
   }
-  if (byCmyk.size === 0) return { error: 'No colors were found in this file. Choose a file with at least one color.' };
-  if (byCmyk.size > MAX_COLORS) {
-    return { error: `This palette has ${byCmyk.size} colors. The most you can import is ${MAX_COLORS}, so remove some and try again.` };
+  if (unique.size === 0) return { error: 'No colors were found in this file. Choose a file with at least one color.' };
+  if (unique.size > MAX_COLORS) {
+    return { error: `This palette has ${unique.size} colors. The most you can import is ${MAX_COLORS}, so remove some and try again.` };
   }
 
   // Random per import, so importing twice, or after a reload, never repeats an id.
   const batch = crypto.getRandomValues(new Uint32Array(2)).join('-');
   return {
     name: contents.name || fileName.replace(/\.[^.]*$/, '') || 'Imported palette',
-    swatches: [...byCmyk.values()].map((color, i) => ({ id: `import-${batch}-${i}`, ...color })),
+    swatches: [...unique.values()].map((color, i) => ({ id: `import-${batch}-${i}`, ...color })),
   };
 }
 
 export function formatPalette(name: string, swatches: Swatch[], format: 'css' | 'json' | 'hex'): string {
   if (format === 'json') {
     // Ids are left out: they only mean something inside the app that made them.
-    return JSON.stringify({ name, swatches: swatches.map(({ name, cmyk }) => ({ name, cmyk })) }, null, 2) + '\n';
+    return JSON.stringify({ name, swatches: swatches.map(({ name, cmyk, finish }) => ({ name, cmyk, finish })) }, null, 2) + '\n';
   }
   const hexes = swatches.map(({ cmyk }) => rgbToHex(cmykToRgb(cmyk)));
   if (format === 'hex') return hexes.map((hex) => `${hex.slice(1)}\n`).join('');
@@ -121,6 +127,10 @@ function parseJson(text: string): Contents | Failure {
   }
   return {
     name: value.name,
-    colors: value.swatches.map(({ name, cmyk: { c, m, y, k } }: Color) => ({ name, cmyk: { c, m, y, k } })),
+    colors: value.swatches.map(({ name, cmyk: { c, m, y, k }, finish }: Color) => ({
+      name,
+      cmyk: { c, m, y, k },
+      finish: readFinish(finish),
+    })),
   };
 }
