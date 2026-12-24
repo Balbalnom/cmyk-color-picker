@@ -1,5 +1,5 @@
 import { addSection, type Panel, setText } from './panel';
-import { formatColour, setChannel, setHex, toPercent } from './state';
+import { formatColor, setChannel, setHex, toPercent } from './state';
 
 const CHANNELS = [
   ['c', 'Cyan'],
@@ -10,12 +10,12 @@ const CHANNELS = [
 
 const HEX_HINT = 'Use 3 or 6 digits, like #30346d.';
 
-export function mountColour(root: HTMLElement, panel: Panel) {
+export function mountColor(root: HTMLElement, panel: Panel) {
   const { section, find } = addSection(
     root,
     `
-    <fieldset class="ui-colour">
-      <legend>Colour</legend>
+    <fieldset class="ui-color">
+      <legend>Color</legend>
       ${CHANNELS.map(
         ([channel, name]) => `
           <div class="ui-row">
@@ -41,7 +41,7 @@ export function mountColour(root: HTMLElement, panel: Panel) {
   for (const { channel, range, number } of channels) {
     for (const input of [range, number]) {
       input.addEventListener('input', () => {
-        // Empty or half-typed: keep the last colour.
+        // Empty or half-typed: keep the last color.
         if (input.value !== '') panel.onChange(setChannel(panel.state, channel, input.valueAsNumber));
       });
     }
@@ -51,7 +51,7 @@ export function mountColour(root: HTMLElement, panel: Panel) {
   const hexHint = find('#ui-hex-hint');
   function showHexError(invalid: boolean) {
     hex.ariaInvalid = String(invalid);
-    hexHint.textContent = invalid ? `Not a hex colour. ${HEX_HINT}` : HEX_HINT;
+    hexHint.textContent = invalid ? `Not a hex color. ${HEX_HINT}` : HEX_HINT;
   }
   hex.addEventListener('input', () => {
     const next = setHex(panel.state, hex.value);
@@ -59,7 +59,7 @@ export function mountColour(root: HTMLElement, panel: Panel) {
     if (next) panel.onChange(next);
   });
 
-  // Leaving a field replaces whatever was typed with the colour in use.
+  // Leaving a field replaces whatever was typed with the color in use.
   section.addEventListener('focusout', () => {
     showHexError(false);
     refresh();
@@ -71,7 +71,7 @@ export function mountColour(root: HTMLElement, panel: Panel) {
       range.value = percent;
       setText(number, percent);
     }
-    setText(hex, formatColour(panel.state.current).hex);
+    setText(hex, formatColor(panel.state.current).hex);
   }
 
   showHexError(false);

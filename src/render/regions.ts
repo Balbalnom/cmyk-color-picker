@@ -3,7 +3,7 @@ import type { Vec3 } from './layout';
 /** The half space normal · p <= distance. */
 type Plane = { normal: Vec3; distance: number };
 
-/** Edge radius of the regions; the colour cube has side 1. */
+/** Edge radius of the regions; the color cube has side 1. */
 const REGION_RADIUS = 0.14;
 /** The radius may use up at most this share of the largest ball that fits in a region. */
 const MAX_ROUNDNESS = 0.75;
@@ -130,7 +130,7 @@ export function regionMesh(planes: Plane[]): number[] {
 let lastMeshes = new Map<string, number[]>();
 
 /**
- * Divides the colour cube: the triangles of the rounded part nearer to each position than to any other.
+ * Divides the color cube: the triangles of the rounded part nearer to each position than to any other.
  * A repeated position gets none.
  */
 export function regionMeshes(positions: Vec3[]): number[][] {

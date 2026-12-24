@@ -42,7 +42,7 @@ function apply(next: AppState) {
 
 stage.onPick((current) => apply({ ...state, current }));
 
-// Neither one saves: the current colour and settings in storage are those of the tab that made the change.
+// Neither one saves: the current color and settings in storage are those of the tab that made the change.
 addEventListener('storage', () => show(state));
 // A tab in the background can miss the storage event.
 document.addEventListener('visibilitychange', () => show(state));

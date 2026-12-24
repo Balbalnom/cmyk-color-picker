@@ -15,7 +15,7 @@ const named = (...names: string[]): Swatch[] =>
 const distinctHexes = (count: number) => Array.from({ length: count }, (_, i) => rgbToHex({ r: i, g: 0, b: 0 }));
 
 test('reads a hex list with Windows line endings, comments, blank lines and repeats', () => {
-  const { name, swatches } = parsed('\uFEFF# Night colours\r\n1a1c2c\r\n\r\n  #5D275D \r\n#fff\r\n1A1C2C\r\n', 'my.night.hex');
+  const { name, swatches } = parsed('\uFEFF# Night colors\r\n1a1c2c\r\n\r\n  #5D275D \r\n#fff\r\n1A1C2C\r\n', 'my.night.hex');
   expect(name).toBe('my.night');
   expect(summary(swatches)).toEqual([['#1a1c2c', '#1a1c2c'], ['#5d275d', '#5d275d'], ['#ffffff', '#ffffff']]);
 });
@@ -56,8 +56,8 @@ const jsonWith = (swatch: unknown) => JSON.stringify({ name: 'A', swatches: [swa
 
 test.each([
   ['an empty file', ' \r\n', /empty/],
-  ['only comments', '# nothing here\n', /No colours/],
-  ['a mistyped hex colour', 'ffffff\n\n#12345\n', /Line 3 /],
+  ['only comments', '# nothing here\n', /No colors/],
+  ['a mistyped hex color', 'ffffff\n\n#12345\n', /Line 3 /],
   ['HTML', '<script>alert(1)</script>', /Line 1 /],
   ['a .gpl channel over 255', 'GIMP Palette\n256 0 0\n', /Line 2 /],
   ['a .gpl line with two numbers', 'GIMP Palette\n1 2 Night\n', /Line 2 /],
@@ -66,7 +66,7 @@ test.each([
   ['a null swatch', jsonWith(null), /not a palette/],
   ['a channel that is text', jsonWith({ name: 'A', cmyk: { c: '0', m: 0, y: 0, k: 0 } }), /not a palette/],
   ['a channel over 1', jsonWith({ name: 'A', cmyk: { c: 50, m: 0, y: 0, k: 0 } }), /not a palette/],
-  ['65 colours', distinctHexes(65).join('\n'), /65 colours/],
+  ['65 colors', distinctHexes(65).join('\n'), /65 colors/],
 ])('refuses %s', (_name, text, message) => {
   expect(parsePalette(text)).toEqual({ error: expect.stringMatching(message) });
 });

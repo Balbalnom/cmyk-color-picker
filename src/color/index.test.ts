@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { INKS } from '../inks';
 import { cmykToRgb, cmykToScreenRgb, DB16, hexToRgb, rgbToCmyk, rgbToHex } from '.';
 
-test('rgbToCmyk converts a mixed colour', () => {
+test('rgbToCmyk converts a mixed color', () => {
   const { c, m, y, k } = rgbToCmyk({ r: 40, g: 80, b: 160 });
   expect(c).toBeCloseTo(0.75);
   expect(m).toBeCloseTo(0.5);
@@ -33,7 +33,7 @@ test('RGB survives a round trip through CMYK', () => {
   }
 });
 
-test('zero ink on screen is the paper colour', () => {
+test('zero ink on screen is the paper color', () => {
   expect(cmykToScreenRgb({ c: 0, m: 0, y: 0, k: 0 })).toEqual(INKS.paper);
 });
 

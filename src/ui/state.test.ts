@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { DB16 } from '../color';
 import type { AppState } from '../types';
-import { addSwatch, DEFAULT_STATE, deleteSwatch, formatColour, loadState, mergeShared, renameSwatch, saveState, setChannel, setHex } from './state';
+import { addSwatch, DEFAULT_STATE, deleteSwatch, formatColor, loadState, mergeShared, renameSwatch, saveState, setChannel, setHex } from './state';
 
 const state: AppState = { ...DEFAULT_STATE, current: { c: 0.123, m: 0.456, y: 0.789, k: 0.1 } };
 
@@ -34,7 +34,7 @@ test('an invalid hex gives no new state', () => {
 });
 
 test('the readouts give back the typed hex and show whole numbers', () => {
-  expect(formatColour(setHex(state, '#30346d')!.current)).toEqual({
+  expect(formatColor(setHex(state, '#30346d')!.current)).toEqual({
     hex: '#30346d',
     rgb: 'rgb(48, 52, 109)',
     cmyk: 'cmyk(56%, 52%, 0%, 57%)',
@@ -109,7 +109,7 @@ test.each<[string, object, Partial<AppState>]>([
   ['setting that is text', { settings: { ...settings, grain: '0.1' } }, { settings: { ...settings, grain: 0.35 } }],
   ['missing ink layer', { settings: { ...settings, layers: { ...settings.layers, k: undefined } } }, { settings: { ...settings, layers: { ...settings.layers, k: true } } }],
   ['missing group of settings', { settings: undefined }, { settings: DEFAULT_STATE.settings }],
-  ['current colour', { current: { ...state.current, k: '0.1' } }, { current: DEFAULT_STATE.current }],
+  ['current color', { current: { ...state.current, k: '0.1' } }, { current: DEFAULT_STATE.current }],
   ['saved swatch', { saved: [{ id: 'a', name: 'Sky' }, null, second] }, { saved: [second] }],
   ['palette swatch', { palette: { name: 'Mine', swatches: [null, second] } }, { palette: { name: 'Mine', swatches: [second] } }],
   ['palette name', { palette: { ...palette, name: 1 } }, { palette: { ...palette, name: 'Imported palette' } }],

@@ -20,7 +20,7 @@ export function setChannel(state: AppState, channel: keyof CMYK, percent: number
   return { ...state, current: { ...state.current, [channel]: value } };
 }
 
-/** Returns null when the text is not a hex colour. */
+/** Returns null when the text is not a hex color. */
 export function setHex(state: AppState, text: string): AppState | null {
   const rgb = hexToRgb(text.trim());
   return rgb && { ...state, current: rgbToCmyk(rgb) };
@@ -29,7 +29,7 @@ export function setHex(state: AppState, text: string): AppState | null {
 export function addSwatch(state: AppState): AppState {
   // Random, so that two tabs never use the same id, and a deleted swatch's id never comes back.
   const id = `swatch-${crypto.getRandomValues(new Uint32Array(2)).join('-')}`;
-  const swatch = { id, name: formatColour(state.current).hex, cmyk: state.current };
+  const swatch = { id, name: formatColor(state.current).hex, cmyk: state.current };
   return { ...state, saved: [...state.saved, swatch] };
 }
 
@@ -43,7 +43,7 @@ export function deleteSwatch(state: AppState, id: string): AppState {
 
 export const toPercent = (value: number) => Math.round(value * 100);
 
-export function formatColour(cmyk: CMYK) {
+export function formatColor(cmyk: CMYK) {
   const hex = rgbToHex(cmykToRgb(cmyk));
   // Read back from the hex so both readouts round the same way.
   const { r, g, b } = hexToRgb(hex)!;
@@ -126,7 +126,7 @@ function readState(key: string): AppState | null {
       },
       preset: or(readText(stored?.preset), settings.preset),
     },
-    // Without its colours a palette's name means nothing, and DB16 would be the wrong name for other colours.
+    // Without its colors a palette's name means nothing, and DB16 would be the wrong name for other colors.
     palette: or(swatches && { name: readText(value.palette.name) ?? 'Imported palette', swatches }, palette),
     showSuggestions: or(readFlag(value?.showSuggestions), showSuggestions),
   };
