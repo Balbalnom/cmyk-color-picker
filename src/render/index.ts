@@ -143,6 +143,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const view: View = { yaw: 2.2, pitch: 0.5 };
   let scene: Scene | null = null;
   let pick = (_cmyk: CMYK) => {};
+  /** The last clicked spot, for as long as its colour stays the current one. */
+  let picked: ReturnType<typeof pickSpot> = null;
   let needsDraw = false;
 
   const draw = ({ swatches, current, settings }: Scene, pixelRatio: number) => {
@@ -173,7 +175,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
     // Without blending, the marker replaces the inks under it: a dark outline, a rim of bare paper, then its own inks.
     gl.disable(gl.BLEND);
-    gl.uniform3fv(inkPass.uniform('centre'), blobPosition(current));
+    gl.uniform3fv(inkPass.uniform('centre'), picked?.point ?? blobPosition(current));
     gl.uniform1f(inkPass.uniform('size'), MARKER_OUTLINE);
     drawShape([0, 0, 0, 1], 0, markerMesh);
     gl.uniform1f(inkPass.uniform('size'), MARKER_PAPER);
@@ -253,7 +255,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const x = (e.clientX - box.left - box.width / 2) * unit;
     const y = (box.top + box.height / 2 - e.clientY) * unit;
     const spot = pickSpot(regions, scene.swatches.map(({ cmyk }) => cmyk), view, x, y);
-    if (spot) pick(spot.cmyk);
+    if (!spot) return;
+    picked = spot;
+    pick(spot.cmyk);
   });
   listen('pointercancel', () => {
     drag = null;
@@ -262,6 +266,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   return {
     setScene(next) {
       scene = next;
+      if (next.current !== picked?.cmyk) picked = null;
       const positions = next.swatches.map(({ cmyk }) => blobPosition(cmyk));
       const key = positions.join();
       if (key !== regionsKey) {
