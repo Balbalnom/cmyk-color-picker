@@ -96,13 +96,15 @@ function createProgram(gl: WebGL2RenderingContext, vertex: string, fragment: str
   return { program, uniform: (name: string) => gl.getUniformLocation(program, name) };
 }
 
+const toPng = () => Promise.reject(new Error('Saving the picture is not available yet.'));
+
 export function createStage(canvas: HTMLCanvasElement): Stage {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
   if (!gl) {
     const message = document.createElement('p');
     message.textContent = 'This picture needs WebGL2, which this browser does not support or has turned off.';
     canvas.replaceWith(message);
-    return { setScene() {}, onPick() {}, dispose: () => message.replaceWith(canvas) };
+    return { setScene() {}, onPick() {}, toPng, dispose: () => message.replaceWith(canvas) };
   }
 
   const inkPass = createProgram(gl, INK_VERTEX, INK_FRAGMENT);
@@ -298,6 +300,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     onPick(cb) {
       pick = cb;
     },
+    toPng,
     dispose() {
       cancelAnimationFrame(frame);
       listeners.abort();

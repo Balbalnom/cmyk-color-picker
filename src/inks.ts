@@ -8,4 +8,11 @@ export const INKS: InkSet = {
   paper: { r: 0xd9, g: 0xd9, b: 0xd7 },
 };
 
-export const DEFAULT_SETTINGS: PrintSettings = { dotPitch: 5, grain: 0.35, misregister: 0.3, spin: true };
+export const DEFAULT_SETTINGS: PrintSettings = {
+  dotPitch: 5,
+  grain: 0.35,
+  misregister: 0.3,
+  spin: true,
+  layers: { c: true, m: true, y: true, k: true },
+  preset: 'standard',
+};

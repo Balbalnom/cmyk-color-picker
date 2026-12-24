@@ -40,6 +40,6 @@ export function mountValue(root: HTMLElement, panel: Panel) {
   return () => {
     const values = formatColour(panel.state.current);
     for (const format of FORMATS) find(`[data-value=${format}]`).textContent = values[format];
-    find('#ui-printed').style.backgroundColor = printed(panel.state.current);
+    find('#ui-printed').style.backgroundColor = printed(panel.state.current, panel.state);
   };
 }

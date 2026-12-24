@@ -46,7 +46,7 @@ export function mountSaved(root: HTMLElement, panel: Panel) {
       const row = rows.get(swatch.id) ?? createRow(swatch);
       rows.set(swatch.id, row);
       setText(row.name, swatch.name);
-      row.load.style.backgroundColor = printed(swatch.cmyk);
+      row.load.style.backgroundColor = printed(swatch.cmyk, panel.state);
       row.load.ariaLabel = `Load ${swatch.name}`;
       row.remove.ariaLabel = `Delete ${swatch.name}`;
     }

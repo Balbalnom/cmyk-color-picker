@@ -1,7 +1,18 @@
-import { cmykToRgb, hexToRgb, rgbToCmyk, rgbToHex } from '../color';
+import { cmykToRgb, DB16, hexToRgb, rgbToCmyk, rgbToHex } from '../color';
+import { DEFAULT_SETTINGS } from '../inks';
 import type { AppState, CMYK } from '../types';
 
-const STORAGE_KEY = 'cmyk-picker/v1';
+const STORAGE_KEY = 'cmyk-picker/v2';
+/** Has no palette, showSuggestions, layers or preset. */
+const V1_STORAGE_KEY = 'cmyk-picker/v1';
+
+export const DEFAULT_STATE: AppState = {
+  current: { c: 0.75, m: 0.5, y: 0, k: 0.37 },
+  saved: [],
+  settings: DEFAULT_SETTINGS,
+  palette: { name: 'DB16', swatches: DB16 },
+  showSuggestions: true,
+};
 
 /** percent is what the user entered; it is rounded and limited to 0–100. */
 export function setChannel(state: AppState, channel: keyof CMYK, percent: number): AppState {
@@ -46,7 +57,8 @@ export function formatColour(cmyk: CMYK) {
 
 export function loadState(): AppState | null {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+    const stored = localStorage.getItem(STORAGE_KEY);
+    const value: unknown = stored ? JSON.parse(stored) : fromV1(JSON.parse(localStorage.getItem(V1_STORAGE_KEY)!));
     return isAppState(value) ? value : null;
   } catch {
     return null;
@@ -61,15 +73,31 @@ export function saveState(state: AppState): void {
   }
 }
 
+function fromV1(value: any) {
+  const { palette, showSuggestions } = DEFAULT_STATE;
+  const { layers, preset } = DEFAULT_SETTINGS;
+  return { ...value, palette, showSuggestions, settings: { ...value.settings, layers, preset } };
+}
+
 // Property reads on null throw, which loadState treats as a wrong shape.
 function isAppState(value: any): value is AppState {
-  const { current, saved, settings } = value;
+  const { current, saved, settings, palette, showSuggestions } = value;
+  const { c, m, y, k } = settings.layers;
   return (
     isCmyk(current) &&
-    Array.isArray(saved) &&
-    saved.every(({ id, name, cmyk }) => typeof id === 'string' && typeof name === 'string' && isCmyk(cmyk)) &&
+    isSwatches(saved) &&
     [settings.dotPitch, settings.grain, settings.misregister].every(Number.isFinite) &&
-    typeof settings.spin === 'boolean'
+    typeof settings.preset === 'string' &&
+    typeof palette.name === 'string' &&
+    isSwatches(palette.swatches) &&
+    [settings.spin, c, m, y, k, showSuggestions].every((flag) => typeof flag === 'boolean')
+  );
+}
+
+function isSwatches(value: any): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(({ id, name, cmyk }) => typeof id === 'string' && typeof name === 'string' && isCmyk(cmyk))
   );
 }
 
