@@ -1,5 +1,5 @@
 import type { Swatch } from '../types';
-import { addSection, type Panel, printed, setText } from './panel';
+import { addSection, type Panel, printed } from './panel';
 import { addSwatch, deleteSwatch, renameSwatch } from './state';
 
 export function mountSaved(root: HTMLElement, panel: Panel) {
@@ -45,7 +45,8 @@ export function mountSaved(root: HTMLElement, panel: Panel) {
     for (const swatch of panel.state.saved) {
       const row = rows.get(swatch.id) ?? createRow(swatch);
       rows.set(swatch.id, row);
-      setText(row.name, swatch.name);
+      // A field keeps the focus while the user is in another tab, and the name may be changed there.
+      if (row.name !== document.activeElement || !document.hasFocus()) row.name.value = swatch.name;
       row.load.style.backgroundColor = printed(swatch.cmyk, panel.state);
       row.load.ariaLabel = `Load ${swatch.name}`;
       row.remove.ariaLabel = `Delete ${swatch.name}`;

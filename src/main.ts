@@ -3,8 +3,11 @@ import { presetInks } from './presets';
 import { createStage } from './render';
 import type { AppState } from './types';
 import { DEFAULT_STATE, loadState, mountControls, saveState } from './ui';
+import { mergeShared } from './ui/state';
 
 let state = loadState() ?? DEFAULT_STATE;
+/** The state as this tab last read it from storage or wrote it there. */
+let seen = state;
 let image: ImageBitmap | null = null;
 
 const stage = createStage(document.querySelector<HTMLCanvasElement>('#stage')!);
@@ -26,11 +29,19 @@ function render() {
   });
 }
 
-function apply(next: AppState) {
-  state = next;
+/** Makes `next` the state, together with what other tabs did to the saved swatches and the palette. */
+function show(next: AppState) {
+  const stored = loadState();
+  state = stored ? mergeShared(next, seen, stored) : next;
+  seen = stored ?? seen;
   render();
   controls.update(state);
-  saveState(state);
+}
+
+function apply(next: AppState) {
+  show(next);
+  // After a failed save, `seen` stays without this change, so the next save tries to add it again.
+  if (saveState(state)) seen = state;
 }
 
 function showImage(next: ImageBitmap | null) {
@@ -41,5 +52,10 @@ function showImage(next: ImageBitmap | null) {
 }
 
 stage.onPick((current) => apply({ ...state, current }));
+
+// Neither one saves: the current colour and settings in storage are those of the tab that made the change.
+addEventListener('storage', () => show(state));
+// A tab in the background can miss the storage event.
+document.addEventListener('visibilitychange', () => show(state));
 
 render();

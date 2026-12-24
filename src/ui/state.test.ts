@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { DB16 } from '../color';
 import type { AppState } from '../types';
-import { addSwatch, DEFAULT_STATE, deleteSwatch, formatColour, loadState, renameSwatch, saveState, setChannel, setHex } from './state';
+import { addSwatch, DEFAULT_STATE, deleteSwatch, formatColour, loadState, mergeShared, renameSwatch, saveState, setChannel, setHex } from './state';
 
 const state: AppState = { ...DEFAULT_STATE, current: { c: 0.123, m: 0.456, y: 0.789, k: 0.1 } };
 
@@ -93,26 +93,85 @@ test('a v2 state wins over the v1 state it came from', () => {
   expect(loadState()).toEqual(state);
 });
 
-test('a broken v1 state is refused', () => {
-  stubStorage({ 'cmyk-picker/v1': JSON.stringify({ ...V1, saved: undefined }) });
-  expect(loadState()).toBeNull();
+const [first, second] = addSwatch(addSwatch(state)).saved;
+/** Nothing in it is a default, so a lost part shows. */
+const FULL: AppState = {
+  current: state.current,
+  saved: [first, second],
+  settings: { dotPitch: 8, grain: 0.1, misregister: 0.2, spin: false, layers: { c: false, m: false, y: false, k: false }, preset: 'riso' },
+  palette: { name: 'Mine', swatches: [{ ...first, id: 'mine-1' }, { ...second, id: 'mine-2' }] },
+  showSuggestions: false,
+};
+const { settings, palette } = FULL;
+
+test.each<[string, object, Partial<AppState>]>([
+  ['missing setting', { settings: { ...settings, spin: undefined } }, { settings: { ...settings, spin: true } }],
+  ['setting that is text', { settings: { ...settings, grain: '0.1' } }, { settings: { ...settings, grain: 0.35 } }],
+  ['missing ink layer', { settings: { ...settings, layers: { ...settings.layers, k: undefined } } }, { settings: { ...settings, layers: { ...settings.layers, k: true } } }],
+  ['missing group of settings', { settings: undefined }, { settings: DEFAULT_STATE.settings }],
+  ['current colour', { current: { ...state.current, k: '0.1' } }, { current: DEFAULT_STATE.current }],
+  ['saved swatch', { saved: [{ id: 'a', name: 'Sky' }, null, second] }, { saved: [second] }],
+  ['palette swatch', { palette: { name: 'Mine', swatches: [null, second] } }, { palette: { name: 'Mine', swatches: [second] } }],
+  ['palette name', { palette: { ...palette, name: 1 } }, { palette: { ...palette, name: 'Imported palette' } }],
+  ['whole palette', { palette: { name: 'Mine', swatches: [null] } }, { palette: DEFAULT_STATE.palette }],
+])('one broken part costs nothing else: %s', (_name, damage, repaired) => {
+  stubStorage({ 'cmyk-picker/v1': JSON.stringify(V1), 'cmyk-picker/v2': JSON.stringify({ ...FULL, ...damage }) });
+  expect(loadState()).toEqual({ ...FULL, ...repaired });
 });
 
-test.each([
-  ['corrupt JSON', '{"current":'],
-  ['null', 'null'],
-  ['a missing part', JSON.stringify({ ...state, settings: undefined })],
-  ['a channel that is text', JSON.stringify({ ...state, current: { ...state.current, k: '0.1' } })],
-  ['a broken swatch', JSON.stringify({ ...state, saved: [{ id: 'swatch-1', name: 'Sky' }] })],
-  ['a broken setting', JSON.stringify({ ...state, settings: { ...state.settings, spin: 'yes' } })],
-  ['a missing ink layer', JSON.stringify({ ...state, settings: { ...state.settings, layers: { c: true, m: true, y: true } } })],
-  ['a preset that is not text', JSON.stringify({ ...state, settings: { ...state.settings, preset: 1 } })],
-  ['a palette without a name', JSON.stringify({ ...state, palette: { swatches: [] } })],
-  ['a broken palette swatch', JSON.stringify({ ...state, palette: { name: 'Mine', swatches: [{ id: 'a', name: 'Sky' }] } })],
-  ['a showSuggestions that is text', JSON.stringify({ ...state, showSuggestions: 'yes' })],
-])('loadState ignores %s', (_name, stored) => {
+test.each(['{"current":', 'null', '{}', '{"saved":[null]}'])('v1 is used when nothing in v2 can be read: %s', (stored) => {
   stubStorage({ 'cmyk-picker/v2': stored });
   expect(loadState()).toBeNull();
+  stubStorage({ 'cmyk-picker/v1': JSON.stringify(V1), 'cmyk-picker/v2': stored });
+  expect(loadState()?.saved).toEqual(V1.saved);
+});
+
+test('impossible values are limited to their ranges', () => {
+  const wild = { c: 7, m: -1, y: 0.5, k: 1.01 };
+  const limited = { c: 1, m: 0, y: 0.5, k: 1 };
+  stubStorage({
+    'cmyk-picker/v2': JSON.stringify({
+      ...FULL,
+      current: wild,
+      saved: [{ ...first, cmyk: wild }],
+      settings: { ...settings, dotPitch: 0, grain: 35, misregister: -1 },
+    }),
+  });
+  expect(loadState()).toEqual({
+    ...FULL,
+    current: limited,
+    saved: [{ ...first, cmyk: limited }],
+    settings: { ...settings, dotPitch: 3, grain: 1, misregister: 0 },
+  });
+});
+
+test('repeated ids get new ones, the same on every read', () => {
+  const names = ['One', 'Two', 'Three'];
+  stubStorage({ 'cmyk-picker/v2': JSON.stringify({ ...FULL, saved: names.map((name) => ({ ...first, name })) }) });
+  const { saved } = loadState()!;
+  expect(saved.map(({ name }) => name)).toEqual(names);
+  expect(new Set(saved.map(({ id }) => id)).size).toBe(3);
+  expect(loadState()!.saved).toEqual(saved);
+});
+
+test('a change is made to what other tabs stored, not to an old copy', () => {
+  const [third] = addSwatch(state).saved;
+  const renamed = { ...second, name: 'Sky' };
+  // Another tab deleted the first swatch, saved a third one and imported a palette.
+  const stored = { ...DEFAULT_STATE, saved: [second, third], palette };
+  const seen = { ...state, saved: [first, second] };
+
+  const toggled = { ...seen, showSuggestions: false };
+  expect(mergeShared(toggled, seen, stored)).toEqual({ ...toggled, saved: [second, third], palette });
+
+  const added = addSwatch(seen);
+  expect(mergeShared(added, seen, stored).saved).toEqual([second, third, added.saved[2]]);
+  expect(mergeShared(renameSwatch(seen, second.id, 'Sky'), seen, stored).saved).toEqual([renamed, third]);
+  expect(mergeShared(deleteSwatch(seen, second.id), seen, stored).saved).toEqual([third]);
+  expect(mergeShared(seen, seen, { ...stored, saved: [renamed] }).saved).toEqual([renamed]);
+
+  const own = { name: 'Own', swatches: [first] };
+  expect(mergeShared({ ...seen, palette: own }, seen, stored).palette).toBe(own);
 });
 
 test('storage that throws is ignored', () => {
@@ -121,5 +180,5 @@ test('storage that throws is ignored', () => {
   };
   vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
   expect(loadState()).toBeNull();
-  expect(() => saveState(state)).not.toThrow();
+  expect(saveState(state)).toBe(false);
 });
