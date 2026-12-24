@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { DB16 } from '../color';
 import type { AppState } from '../types';
-import { addSwatch, DEFAULT_STATE, deleteSwatch, formatColour, loadState, renameSwatch, saveState, setChannel, setHex } from './state';
+import { addSwatch, DEFAULT_STATE, deleteSwatch, formatColour, loadState, mergeShared, renameSwatch, saveState, setChannel, setHex } from './state';
 
 const state: AppState = { ...DEFAULT_STATE, current: { c: 0.123, m: 0.456, y: 0.789, k: 0.1 } };
 
@@ -154,11 +154,31 @@ test('repeated ids get new ones, the same on every read', () => {
   expect(loadState()!.saved).toEqual(saved);
 });
 
+test('a change is made to what other tabs stored, not to an old copy', () => {
+  const [third] = addSwatch(state).saved;
+  const renamed = { ...second, name: 'Sky' };
+  // Another tab deleted the first swatch, saved a third one and imported a palette.
+  const stored = { ...DEFAULT_STATE, saved: [second, third], palette };
+  const seen = { ...state, saved: [first, second] };
+
+  const toggled = { ...seen, showSuggestions: false };
+  expect(mergeShared(toggled, seen, stored)).toEqual({ ...toggled, saved: [second, third], palette });
+
+  const added = addSwatch(seen);
+  expect(mergeShared(added, seen, stored).saved).toEqual([second, third, added.saved[2]]);
+  expect(mergeShared(renameSwatch(seen, second.id, 'Sky'), seen, stored).saved).toEqual([renamed, third]);
+  expect(mergeShared(deleteSwatch(seen, second.id), seen, stored).saved).toEqual([third]);
+  expect(mergeShared(seen, seen, { ...stored, saved: [renamed] }).saved).toEqual([renamed]);
+
+  const own = { name: 'Own', swatches: [first] };
+  expect(mergeShared({ ...seen, palette: own }, seen, stored).palette).toBe(own);
+});
+
 test('storage that throws is ignored', () => {
   const refuse = () => {
     throw new Error('blocked');
   };
   vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
   expect(loadState()).toBeNull();
-  expect(() => saveState(state)).not.toThrow();
+  expect(saveState(state)).toBe(false);
 });

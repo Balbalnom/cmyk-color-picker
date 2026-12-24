@@ -27,9 +27,9 @@ export function setHex(state: AppState, text: string): AppState | null {
 }
 
 export function addSwatch(state: AppState): AppState {
-  let n = state.saved.length + 1;
-  while (state.saved.some(({ id }) => id === `swatch-${n}`)) n++;
-  const swatch = { id: `swatch-${n}`, name: formatColour(state.current).hex, cmyk: state.current };
+  // Random, so that two tabs never use the same id, and a deleted swatch's id never comes back.
+  const id = `swatch-${crypto.getRandomValues(new Uint32Array(2)).join('-')}`;
+  const swatch = { id, name: formatColour(state.current).hex, cmyk: state.current };
   return { ...state, saved: [...state.saved, swatch] };
 }
 
@@ -55,15 +55,38 @@ export function formatColour(cmyk: CMYK) {
   };
 }
 
+/**
+ * Puts what this tab changed since `seen`, the state it last read or wrote, on top of what is stored now.
+ * Only the saved swatches and the palette are shared; the rest stays this tab's own.
+ */
+export function mergeShared(mine: AppState, seen: AppState, stored: AppState): AppState {
+  const find = (state: AppState, id: string) => state.saved.find((swatch) => swatch.id === id);
+  const kept = stored.saved.flatMap((swatch) => {
+    const before = find(seen, swatch.id);
+    if (!before) return swatch;
+    const now = find(mine, swatch.id);
+    if (!now) return [];
+    return now.name === before.name ? swatch : now;
+  });
+  const added = mine.saved.filter(({ id }) => !find(seen, id));
+  return {
+    ...mine,
+    saved: [...kept, ...added],
+    palette: mine.palette === seen.palette ? stored.palette : mine.palette,
+  };
+}
+
 export function loadState(): AppState | null {
   return readState(STORAGE_KEY) ?? readState(V1_STORAGE_KEY);
 }
 
-export function saveState(state: AppState): void {
+/** Returns false when storage is blocked or full: the picker still works, it just does not remember. */
+export function saveState(state: AppState): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
   } catch {
-    // Storage is blocked or full: the picker still works, it just does not remember.
+    return false;
   }
 }
 
