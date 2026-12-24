@@ -24,9 +24,18 @@ This is a print look, not a color-accurate proof. The ink colors are a match by 
 - `src/types.ts`: types shared by every module
 - `src/inks.ts`: ink colors and default print settings
 - `src/color/`: color conversion and the built-in palette
+- `src/paints/`: sets of real paints
 - `src/render/`: draws the picture and reports the color at a clicked spot
 - `src/ui/`: controls panel and saved state
 - `src/main.ts`: holds the app state and connects the modules
+
+## Paint data
+
+`src/paints/` holds sets of real model paints: Mr. Color, Aqueous Hobby Color and the metallic lines from Mr. Hobby, and Tamiya X and XF. A set has at most 64 paints, so the larger lines are split by code. The codes, names and color values come from [miniature-paints](https://github.com/Arcturus5404/miniature-paints) by Rick Fleuren (MIT, notice in `public/paint-data-license.txt`). The finishes come from the makers' own charts and product pages, and from Tamiya's US and German sites. Semi-gloss counts as gloss.
+
+The colors are approximate. They can differ from the paint in the jar and from a printed chart. Some paints are left out, for example clear ones and ones whose color or finish could not be confirmed.
+
+This app is not connected to or endorsed by GSI Creos (Mr. Hobby) or Tamiya.
 
 ## Credit
 
