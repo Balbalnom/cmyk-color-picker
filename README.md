@@ -30,4 +30,4 @@ This is a print look, not a color-accurate proof. The ink colors are a match by 
 
 ## Credit
 
-The look follows a video by [Mrmo Tarius](https://x.com/MrmoTarius/status/1790030215722246425). The built-in palette is [DawnBringer 16](https://lospec.com/palette-list/dawnbringer-16).
+Inspired by [Mrmo Tarius](https://x.com/MrmoTarius/status/1790030215722246425). The built-in palette is [DawnBringer 16](https://lospec.com/palette-list/dawnbringer-16).
