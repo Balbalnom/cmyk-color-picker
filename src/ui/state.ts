@@ -1,5 +1,6 @@
 import { cmykToRgb, DB16, hexToRgb, rgbToCmyk, rgbToHex } from '../color';
 import { DEFAULT_SETTINGS } from '../inks';
+import { readFinish } from '../palette';
 import type { AppState, CMYK, Swatch } from '../types';
 
 const STORAGE_KEY = 'cmyk-picker/v2';
@@ -8,6 +9,7 @@ const V1_STORAGE_KEY = 'cmyk-picker/v1';
 
 export const DEFAULT_STATE: AppState = {
   current: { c: 0.75, m: 0.5, y: 0, k: 0.37 },
+  finish: 'matt',
   saved: [],
   settings: DEFAULT_SETTINGS,
   palette: { name: 'DB16', swatches: DB16 },
@@ -29,7 +31,7 @@ export function setHex(state: AppState, text: string): AppState | null {
 export function addSwatch(state: AppState): AppState {
   // Random, so that two tabs never use the same id, and a deleted swatch's id never comes back.
   const id = `swatch-${crypto.getRandomValues(new Uint32Array(2)).join('-')}`;
-  const swatch = { id, name: formatColor(state.current).hex, cmyk: state.current };
+  const swatch = { id, name: formatColor(state.current).hex, cmyk: state.current, finish: state.finish };
   return { ...state, saved: [...state.saved, swatch] };
 }
 
@@ -105,12 +107,13 @@ function readState(key: string): AppState | null {
     return part;
   }
 
-  const { current, saved, settings, palette, showSuggestions } = DEFAULT_STATE;
+  const { current, finish, saved, settings, palette, showSuggestions } = DEFAULT_STATE;
   const { layers } = settings;
   const stored = value?.settings;
   const swatches = readSwatches(value?.palette?.swatches);
   const state: AppState = {
     current: or(readCmyk(value?.current), current),
+    finish: or(readFinish(value?.finish), finish),
     saved: or(readSwatches(value?.saved), saved),
     // The ranges are those of the sliders in settings.ts.
     settings: {
@@ -155,7 +158,7 @@ function readSwatches(value: unknown): Swatch[] | undefined {
     if (id === undefined || name === undefined || !cmyk) continue;
     // Not random: every read, in every tab, must give a repeated id the same new one.
     while (swatches.has(id)) id += '-2';
-    swatches.set(id, { id, name, cmyk });
+    swatches.set(id, { id, name, cmyk, finish: readFinish(swatch.finish) });
   }
   return value.length && !swatches.size ? undefined : [...swatches.values()];
 }
