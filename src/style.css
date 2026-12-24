@@ -1,0 +1,31 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #d9d9d7;
+  color: #15131a;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+#stage {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+@media (max-width: 699.98px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
