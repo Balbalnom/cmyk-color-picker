@@ -33,7 +33,7 @@ test.each([
   }
 });
 
-test('bringing colours back into range does not shift lightness or hue', () => {
+test('bringing colors back into range does not shift lightness or hue', () => {
   const red = { c: 0, m: 1, y: 1, k: 0 };
   const { l, h } = rgbToOklch(cmykToRgb(red));
   const expected = [[l + (1 - l) / 4, 0], [l * 0.75, 0], [l, 180], [l, -30], [l, 30], [l, -120], [l, 120]];

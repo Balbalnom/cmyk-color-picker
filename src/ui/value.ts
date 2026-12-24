@@ -1,5 +1,5 @@
 import { addSection, type Panel, printed } from './panel';
-import { formatColour } from './state';
+import { formatColor } from './state';
 
 const FORMATS = ['hex', 'rgb', 'cmyk'] as const;
 
@@ -8,7 +8,7 @@ export function mountValue(root: HTMLElement, panel: Panel) {
     root,
     `
     <section aria-labelledby="ui-value-title">
-      <h2 id="ui-value-title">Colour value</h2>
+      <h2 id="ui-value-title">Color value</h2>
       ${FORMATS.map(
         (format) => `
           <div class="ui-row">
@@ -27,7 +27,7 @@ export function mountValue(root: HTMLElement, panel: Panel) {
   const copyStatus = find('#ui-copy-status');
   for (const format of FORMATS) {
     find(`[data-copy=${format}]`).addEventListener('click', async () => {
-      const text = formatColour(panel.state.current)[format];
+      const text = formatColor(panel.state.current)[format];
       try {
         await navigator.clipboard.writeText(text);
         copyStatus.textContent = `Copied ${text}`;
@@ -38,7 +38,7 @@ export function mountValue(root: HTMLElement, panel: Panel) {
   }
 
   return () => {
-    const values = formatColour(panel.state.current);
+    const values = formatColor(panel.state.current);
     for (const format of FORMATS) find(`[data-value=${format}]`).textContent = values[format];
     find('#ui-printed').style.backgroundColor = printed(panel.state.current, panel.state);
   };

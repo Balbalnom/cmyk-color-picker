@@ -13,7 +13,7 @@ export function cmykToRgb({ c, m, y, k }: CMYK): RGB {
   return { r: 255 * (1 - c) * (1 - k), g: 255 * (1 - m) * (1 - k), b: 255 * (1 - y) * (1 - k) };
 }
 
-/** The mix as printed: each ink multiplies the paper colour. Channels are not rounded. */
+/** The mix as printed: each ink multiplies the paper color. Channels are not rounded. */
 export function cmykToScreenRgb(cmyk: CMYK, inks: InkSet = INKS): RGB {
   const screen = { ...inks.paper };
   for (const ink of ['c', 'm', 'y', 'k'] as const) {
@@ -37,7 +37,7 @@ export function rgbToHex({ r, g, b }: RGB): string {
   return '#' + [...new Uint8ClampedArray([r, g, b])].map((v) => v.toString(16).padStart(2, '0')).join('');
 }
 
-// Hex values and order from https://lospec.com/palette-list/dawnbringer-16, which gives no colour names.
+// Hex values and order from https://lospec.com/palette-list/dawnbringer-16, which gives no color names.
 export const DB16: Swatch[] = [
   '#140c1c', '#442434', '#30346d', '#4e4a4e', '#854c30', '#346524', '#d04648', '#757161',
   '#597dce', '#d27d2c', '#8595a1', '#6daa2c', '#d2aa99', '#6dc2ca', '#dad45e', '#deeed6',

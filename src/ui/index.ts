@@ -1,6 +1,6 @@
 import './style.css';
 import type { AppState } from '../types';
-import { mountColour } from './colour';
+import { mountColor } from './color';
 import { mountInks } from './inks';
 import { mountPalette } from './palette';
 import type { Actions, Panel } from './panel';
@@ -14,7 +14,7 @@ export { DEFAULT_STATE, loadState, saveState } from './state';
 
 /** In the order they are shown. */
 const SECTIONS = [
-  mountColour,
+  mountColor,
   mountValue,
   mountSuggestions,
   mountSaved,

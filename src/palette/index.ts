@@ -7,18 +7,18 @@ import type { Swatch } from '../types';
 // - Lospec .gpl export: https://lospec.com/palette-list/sweetie-16.gpl, which departs from
 //   the GIMP page: CRLF, tabs, and the name in a "#Palette Name:" comment.
 
-const MAX_COLOURS = 64;
+const MAX_COLORS = 64;
 
 export type Palette = { name: string; swatches: Swatch[] };
 
 type Failure = { error: string };
-type Colour = Omit<Swatch, 'id'>;
-type Contents = { name?: string; colours: Colour[] };
+type Color = Omit<Swatch, 'id'>;
+type Contents = { name?: string; colors: Color[] };
 
 /** Swatch names come from the file as they are: show them as text, never as HTML. */
 export function parsePalette(text: string, fileName = ''): Palette | Failure {
   const start = text.trimStart();
-  if (!start) return { error: 'This file is empty. Choose a file with at least one colour.' };
+  if (!start) return { error: 'This file is empty. Choose a file with at least one color.' };
 
   const lines = text.split(/\r\n|\r|\n/).map((line) => line.trim());
   const contents = /^[{[]/.test(start)
@@ -28,22 +28,22 @@ export function parsePalette(text: string, fileName = ''): Palette | Failure {
       : parseHexList(lines);
   if ('error' in contents) return contents;
 
-  const byCmyk = new Map<string, Colour>();
-  for (const colour of contents.colours) {
-    const { c, m, y, k } = colour.cmyk;
+  const byCmyk = new Map<string, Color>();
+  for (const color of contents.colors) {
+    const { c, m, y, k } = color.cmyk;
     const key = [c, m, y, k].join();
-    if (!byCmyk.has(key)) byCmyk.set(key, colour);
+    if (!byCmyk.has(key)) byCmyk.set(key, color);
   }
-  if (byCmyk.size === 0) return { error: 'No colours were found in this file. Choose a file with at least one colour.' };
-  if (byCmyk.size > MAX_COLOURS) {
-    return { error: `This palette has ${byCmyk.size} colours. The most you can import is ${MAX_COLOURS}, so remove some and try again.` };
+  if (byCmyk.size === 0) return { error: 'No colors were found in this file. Choose a file with at least one color.' };
+  if (byCmyk.size > MAX_COLORS) {
+    return { error: `This palette has ${byCmyk.size} colors. The most you can import is ${MAX_COLORS}, so remove some and try again.` };
   }
 
   // Random per import, so importing twice, or after a reload, never repeats an id.
   const batch = crypto.getRandomValues(new Uint32Array(2)).join('-');
   return {
     name: contents.name || fileName.replace(/\.[^.]*$/, '') || 'Imported palette',
-    swatches: [...byCmyk.values()].map((colour, i) => ({ id: `import-${batch}-${i}`, ...colour })),
+    swatches: [...byCmyk.values()].map((color, i) => ({ id: `import-${batch}-${i}`, ...color })),
   };
 }
 
@@ -68,34 +68,34 @@ export function formatPalette(name: string, swatches: Swatch[], format: 'css' | 
 }
 
 function parseHexList(lines: string[]): Contents | Failure {
-  const colours: Colour[] = [];
+  const colors: Color[] = [];
   for (const [i, line] of lines.entries()) {
-    // "# " starts a comment. "#" straight before a character is a colour, so a mistyped one is reported.
+    // "# " starts a comment. "#" straight before a character is a color, so a mistyped one is reported.
     if (!line || /^#(\s|$)/.test(line)) continue;
     const rgb = hexToRgb(line);
     if (!rgb) {
-      return { error: `Line ${i + 1} is not a hex colour like #1a2b3c. Fix it, or choose a hex list, a GIMP .gpl file or a JSON palette saved from this app.` };
+      return { error: `Line ${i + 1} is not a hex color like #1a2b3c. Fix it, or choose a hex list, a GIMP .gpl file or a JSON palette saved from this app.` };
     }
-    colours.push({ name: rgbToHex(rgb), cmyk: rgbToCmyk(rgb) });
+    colors.push({ name: rgbToHex(rgb), cmyk: rgbToCmyk(rgb) });
   }
-  return { colours };
+  return { colors };
 }
 
 function parseGpl(lines: string[]): Contents | Failure {
   let name: string | undefined;
-  const colours: Colour[] = [];
+  const colors: Color[] = [];
   for (const [i, line] of lines.entries()) {
     name ??= /^(?:#Palette )?Name:(.*)/.exec(line)?.[1].trim();
     if (!line || /^(#|GIMP Palette$|Name:|Columns:)/.test(line)) continue;
     const match = /^(\d+)\s+(\d+)\s+(\d+)(?:\s+(.*))?$/.exec(line);
     const [r, g, b] = match ? match.slice(1, 4).map(Number) : [];
     if (!match || Math.max(r, g, b) > 255) {
-      return { error: `Line ${i + 1} is not a GIMP palette colour. It needs three numbers from 0 to 255, like "26 28 44 Night".` };
+      return { error: `Line ${i + 1} is not a GIMP palette color. It needs three numbers from 0 to 255, like "26 28 44 Night".` };
     }
     const rgb = { r, g, b };
-    colours.push({ name: match[4] ?? rgbToHex(rgb), cmyk: rgbToCmyk(rgb) });
+    colors.push({ name: match[4] ?? rgbToHex(rgb), cmyk: rgbToCmyk(rgb) });
   }
-  return { name, colours };
+  return { name, colors };
 }
 
 function parseJson(text: string): Contents | Failure {
@@ -121,6 +121,6 @@ function parseJson(text: string): Contents | Failure {
   }
   return {
     name: value.name,
-    colours: value.swatches.map(({ name, cmyk: { c, m, y, k } }: Colour) => ({ name, cmyk: { c, m, y, k } })),
+    colors: value.swatches.map(({ name, cmyk: { c, m, y, k } }: Color) => ({ name, cmyk: { c, m, y, k } })),
   };
 }

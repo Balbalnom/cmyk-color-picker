@@ -51,14 +51,14 @@ precision highp float;
 precision highp int;
 uniform sampler2D inkAmounts;
 uniform vec3 paper;
-uniform vec3 inkColours[4];
+uniform vec3 inkColors[4];
 uniform float angles[4];
 uniform vec2 offsets[4];
 uniform float pixelRatio;
 uniform float dotPitch;
 uniform float grain;
 uniform float misregister;
-out vec4 colour;
+out vec4 color;
 ${DOT_GLSL}
 
 float noise(uvec2 p) {
@@ -73,13 +73,13 @@ void main() {
   for (int i = 0; i < 4; i++) {
     vec2 p = gl_FragCoord.xy - offsets[i] * misregister * pixelRatio;
     float amount = texelFetch(inkAmounts, ivec2(p), 0)[i];
-    print *= mix(vec3(1), inkColours[i], dotCoverage(amount, p, angles[i], dotPitch * pixelRatio));
+    print *= mix(vec3(1), inkColors[i], dotCoverage(amount, p, angles[i], dotPitch * pixelRatio));
   }
   uvec2 cssPixel = uvec2(gl_FragCoord.xy / pixelRatio);
   print += (noise(cssPixel) - 0.5) * 0.1 * grain;
   // Specks are mid grey, so they show on both bare paper and heavy ink.
   float speck = step(1.0 - 0.004 * grain, noise(cssPixel + 7919u));
-  colour = vec4(mix(print, paper * 0.65, speck), 1);
+  color = vec4(mix(print, paper * 0.65, speck), 1);
 }`;
 
 const unitRgb = ({ r, g, b }: RGB) => [r / 255, g / 255, b / 255];
@@ -149,7 +149,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const view: View = { yaw: 2.2, pitch: 0.5 };
   let scene: Scene | null = null;
   let pick = (_cmyk: CMYK) => {};
-  /** The last clicked spot, for as long as its colour stays the current one. */
+  /** The last clicked spot, for as long as its color stays the current one. */
   let picked: Spot | null = null;
   let needsDraw = false;
 
@@ -205,10 +205,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     gl.useProgram(printPass.program);
     gl.uniform3fv(printPass.uniform('paper'), unitRgb(inks.paper));
     // An ink that is switched off prints white, which leaves the paper as it is.
-    const inkColours = (['c', 'm', 'y', 'k'] as const).flatMap((ink) =>
+    const inkColors = (['c', 'm', 'y', 'k'] as const).flatMap((ink) =>
       settings.layers[ink] ? unitRgb(inks[ink]) : [1, 1, 1],
     );
-    gl.uniform3fv(printPass.uniform('inkColours'), inkColours);
+    gl.uniform3fv(printPass.uniform('inkColors'), inkColors);
     gl.uniform1f(printPass.uniform('pixelRatio'), devicePixelRatio);
     gl.uniform1f(printPass.uniform('dotPitch'), settings.dotPitch);
     gl.uniform1f(printPass.uniform('grain'), settings.grain);

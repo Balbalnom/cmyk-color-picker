@@ -4,7 +4,7 @@ export type Vec3 = [number, number, number];
 /** Turn around the vertical axis, then tilt towards the viewer, in radians. */
 export type View = { yaw: number; pitch: number };
 
-/** Half the side of the picked-colour marker; the colour cube has side 1. */
+/** Half the side of the picked-color marker; the color cube has side 1. */
 export const MARKER_SIZE = 0.066;
 export const MARKER_RADIUS = 0.06;
 /** Sizes of the bare paper under the marker and the dark outline around that, as multiples of the marker. */
@@ -31,7 +31,7 @@ export function viewAxes({ yaw, pitch }: View): [Vec3, Vec3, Vec3] {
   ];
 }
 
-/** A colour and the point of the cube it was picked at. */
+/** A color and the point of the cube it was picked at. */
 export type Spot = { cmyk: CMYK; point: Vec3 };
 
 /** The suggestion whose spot is seen at view position (x, y). Later spots are drawn over earlier ones. */

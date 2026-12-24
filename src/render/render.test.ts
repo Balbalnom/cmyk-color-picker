@@ -46,7 +46,7 @@ const WHITE: CMYK = { c: 0, m: 0, y: 0, k: 0 };
 const BLACK: CMYK = { c: 0, m: 0, y: 0, k: 1 };
 const CYAN: CMYK = { c: 1, m: 0, y: 0, k: 0 };
 
-test('blobs sit at their place in the colour cube', () => {
+test('blobs sit at their place in the color cube', () => {
   expect(blobPosition(WHITE)).toEqual([0.5, 0.5, 0.5]);
   expect(blobPosition(BLACK)).toEqual([-0.5, -0.5, -0.5]);
   expect(blobPosition(CYAN)).toEqual([-0.5, 0.5, 0.5]);
@@ -156,7 +156,7 @@ describe('pickSuggestion', () => {
   const view = { yaw: 0.6, pitch: 0.5 };
   const project = (p: Vec3) => viewAxes(view).map((axis) => axis[0] * p[0] + axis[1] * p[1] + axis[2] * p[2]);
 
-  test('returns the exact colour of the spot seen there, up to the edge of its rim', () => {
+  test('returns the exact color of the spot seen there, up to the edge of its rim', () => {
     const suggestion = { c: 0.123456789, m: 0.7, y: 0.31, k: 0.2 };
     const [x, y] = project(blobPosition(suggestion));
     const radius = MARKER_SIZE * SPOT_PAPER;

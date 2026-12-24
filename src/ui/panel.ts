@@ -24,7 +24,7 @@ export function addSection(root: HTMLElement, html: string) {
   };
 }
 
-/** The CSS colour of a mix as printed with the chosen inks and paper. */
+/** The CSS color of a mix as printed with the chosen inks and paper. */
 export const printed = (cmyk: CMYK, { settings }: AppState) =>
   rgbToHex(cmykToScreenRgb(cmyk, presetInks(settings.preset)));
 

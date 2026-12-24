@@ -20,9 +20,9 @@ export function paletteToExport({ palette, saved }: AppState, scope: Scope): Pal
 export function exportNote({ name, swatches }: Palette, format: Format): string {
   if (!swatches.length) return 'There are no saved swatches to export yet.';
   if (format === 'css') return 'CSS cannot be imported here again. Use JSON or a hex list for that.';
-  // Reading it back, not counting: repeated colours do not count towards the limit.
+  // Reading it back, not counting: repeated colors do not count towards the limit.
   return 'error' in parsePalette(formatPalette(name, swatches, format))
-    ? 'This export has more than 64 colours, so it cannot be imported here again.'
+    ? 'This export has more than 64 colors, so it cannot be imported here again.'
     : '';
 }
 
@@ -46,7 +46,7 @@ export function mountPalette(root: HTMLElement, panel: Panel) {
       <p class="ui-hint" id="ui-palette-status" role="status"></p>
       <h3>Export</h3>
       <div class="ui-row">
-        <label for="ui-palette-scope">Colours</label>
+        <label for="ui-palette-scope">Colors</label>
         <select id="ui-palette-scope">
           <option value="palette">This palette</option>
           <option value="saved">Saved swatches</option>
@@ -88,7 +88,7 @@ export function mountPalette(root: HTMLElement, panel: Panel) {
   }
 
   find('#ui-palette-paste').addEventListener('click', () => {
-    const result = text.value.trim() ? parsePalette(text.value) : { error: 'Paste at least one colour first.' };
+    const result = text.value.trim() ? parsePalette(text.value) : { error: 'Paste at least one color first.' };
     if ('error' in result) {
       showStatus(result.error, true);
       text.ariaInvalid = 'true';
@@ -161,7 +161,7 @@ export function mountPalette(root: HTMLElement, panel: Panel) {
   return () => {
     const { palette } = panel.state;
     const count = palette.swatches.length;
-    find('#ui-palette-current').textContent = `${palette.name}, ${count} ${count === 1 ? 'colour' : 'colours'}`;
+    find('#ui-palette-current').textContent = `${palette.name}, ${count} ${count === 1 ? 'color' : 'colors'}`;
     reset.hidden = isBuiltIn(palette);
     refreshExport();
   };

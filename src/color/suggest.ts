@@ -8,7 +8,7 @@ export type Suggestion = { name: string; cmyk: CMYK };
 
 /** Share of the way to white or black. A fixed step would leave black looking black. */
 const LIGHTNESS_STEP = 0.25;
-/** Below this chroma a colour looks grey and its hue means nothing. */
+/** Below this chroma a color looks grey and its hue means nothing. */
 const GREY_CHROMA = 0.002;
 
 const TURNS = [
@@ -37,7 +37,7 @@ export function rgbToOklch(rgb: RGB): OKLCH {
   };
 }
 
-/** Linear channels, outside 0–1 when the screen cannot show the colour. */
+/** Linear channels, outside 0–1 when the screen cannot show the color. */
 function oklchToLinear({ l: lightness, c, h }: OKLCH): number[] {
   const a = c * Math.cos((h * Math.PI) / 180);
   const b = c * Math.sin((h * Math.PI) / 180);
@@ -51,7 +51,7 @@ function oklchToLinear({ l: lightness, c, h }: OKLCH): number[] {
   ];
 }
 
-/** Lowers chroma until the colour fits, because clipping channels would shift the hue. */
+/** Lowers chroma until the color fits, because clipping channels would shift the hue. */
 function oklchToCmyk({ l, c, h }: OKLCH): CMYK {
   let fits = 0;
   let tooStrong = c;
@@ -68,7 +68,7 @@ function oklchToCmyk({ l, c, h }: OKLCH): CMYK {
   return rgbToCmyk({ r, g, b });
 }
 
-/** Leaves out colours that match the input once rounded to 8 bits. */
+/** Leaves out colors that match the input once rounded to 8 bits. */
 export function suggest(cmyk: CMYK): Suggestion[] {
   const rgb = cmykToRgb(cmyk);
   const { l, c, h } = rgbToOklch(rgb);
