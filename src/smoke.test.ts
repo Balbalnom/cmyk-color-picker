@@ -30,5 +30,12 @@ test('inks and default settings hold the starting values', () => {
     k: { r: 21, g: 19, b: 26 },
     paper: { r: 217, g: 217, b: 215 },
   });
-  expect(DEFAULT_SETTINGS).toEqual({ dotPitch: 5, grain: 0.35, misregister: 0.3, spin: true });
+  expect(DEFAULT_SETTINGS).toEqual({
+    dotPitch: 5,
+    grain: 0.35,
+    misregister: 0.3,
+    spin: true,
+    layers: { c: true, m: true, y: true, k: true },
+    preset: 'standard',
+  });
 });

@@ -1,20 +1,28 @@
-import { DB16 } from './color';
-import { DEFAULT_SETTINGS } from './inks';
+import { suggest } from './color/suggest';
+import { presetInks } from './presets';
 import { createStage } from './render';
 import type { AppState } from './types';
-import { loadState, mountControls, saveState } from './ui';
+import { DEFAULT_STATE, loadState, mountControls, saveState } from './ui';
 
-let state: AppState = loadState() ?? {
-  current: { c: 0.75, m: 0.5, y: 0, k: 0.37 },
-  saved: [],
-  settings: DEFAULT_SETTINGS,
-};
+let state = loadState() ?? DEFAULT_STATE;
 
 const stage = createStage(document.querySelector<HTMLCanvasElement>('#stage')!);
-const controls = mountControls(document.querySelector<HTMLElement>('#controls')!, state, apply);
+const controls = mountControls(document.querySelector<HTMLElement>('#controls')!, state, apply, {
+  savePicture: () => stage.toPng(),
+  openImage: () => Promise.reject(new Error('Opening a picture is not available yet.')),
+  closeImage() {},
+});
 
 function render() {
-  stage.setScene({ swatches: [...DB16, ...state.saved], current: state.current, settings: state.settings });
+  const { current, saved, settings, palette, showSuggestions } = state;
+  stage.setScene({
+    swatches: [...palette.swatches, ...saved],
+    current,
+    settings,
+    inks: presetInks(settings.preset),
+    suggestions: showSuggestions ? suggest(current).map(({ cmyk }) => cmyk) : [],
+    image: null,
+  });
 }
 
 function apply(next: AppState) {
