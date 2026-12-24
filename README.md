@@ -1,4 +1,4 @@
-# color-exp
+# cmyk-color-picker
 
 A CMYK colour picker that shows colours as printed halftone ink. A slowly turning colour cube is divided between the colours: each one gets the part of the cube nearest to it, as a see-through shape with rounded corners, printed as cyan, magenta, yellow and black dots on grey paper. Where shapes overlap, their cyan, magenta and yellow add up, and their black builds up more slowly.
 
