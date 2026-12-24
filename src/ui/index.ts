@@ -14,6 +14,7 @@ export { DEFAULT_STATE, loadState, saveState } from './state';
 
 /** In the order they are shown. */
 const SECTIONS = [
+  mountPicture,
   mountColour,
   mountValue,
   mountSuggestions,
@@ -21,7 +22,6 @@ const SECTIONS = [
   mountPalette,
   mountInks,
   mountSettings,
-  mountPicture,
 ];
 
 /** update() runs after every change, including the panel's own, so it must never call onChange. */
