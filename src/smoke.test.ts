@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS, INKS } from './inks';
 import * as render from './render';
 import * as ui from './ui';
 
-// Checks only the shared contract, so it stays valid once the stubs are filled in.
+// Checks only the shared contract between the modules.
 test('modules export the agreed names', () => {
   expect(color).toMatchObject({
     rgbToCmyk: expect.any(Function),
@@ -24,8 +24,8 @@ test('modules export the agreed names', () => {
 
 test('inks and default settings hold the starting values', () => {
   expect(INKS).toEqual({
-    c: { r: 25, g: 181, b: 216 },
-    m: { r: 224, g: 37, b: 122 },
+    c: { r: 40, g: 200, b: 228 },
+    m: { r: 228, g: 40, b: 176 },
     y: { r: 242, g: 226, b: 28 },
     k: { r: 21, g: 19, b: 26 },
     paper: { r: 217, g: 217, b: 215 },
