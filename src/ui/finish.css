@@ -1,0 +1,66 @@
+/* Drawn on pseudo-elements, because "#controls button" resets the background image of chips that are buttons. */
+[data-finish='gloss'],
+[data-finish='metallic'] {
+  position: relative;
+  overflow: hidden;
+}
+
+[data-finish='gloss']::before,
+[data-finish='metallic']::before,
+[data-finish='metallic']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* A soft light, and a faint falloff away from it, which is what shows gloss on white. */
+[data-finish='gloss']::before {
+  background:
+    radial-gradient(
+      26% 20% at 32% 27%,
+      var(--highlight) 20%,
+      color-mix(in srgb, var(--highlight) 45%, transparent) 50%,
+      color-mix(in srgb, var(--highlight) 12%, transparent) 78%,
+      transparent
+    ),
+    radial-gradient(circle at 32% 27%, transparent 12%, color-mix(in srgb, var(--shade) 40%, transparent));
+}
+
+[data-finish='metallic'] {
+  /* Where the band of light is, from corner to corner. */
+  --at: calc(20% + 60% * var(--light, 0.25));
+}
+
+[data-finish='metallic']::before {
+  background: linear-gradient(
+    125deg,
+    var(--shade) calc(var(--at) - 60%),
+    transparent calc(var(--at) - 26%),
+    color-mix(in srgb, var(--highlight) 60%, transparent) calc(var(--at) - 10%),
+    var(--highlight) var(--at),
+    color-mix(in srgb, var(--highlight) 60%, transparent) calc(var(--at) + 10%),
+    transparent calc(var(--at) + 26%),
+    var(--shade) calc(var(--at) + 60%)
+  );
+}
+
+/*
+ * Flakes. The tile sizes are primes, so the layers never line up into a visible grid.
+ * They stay still: a mask that follows the light drops frames with 64 chips.
+ */
+[data-finish='metallic']::after {
+  background:
+    radial-gradient(circle at 3.5px 5.5px, var(--highlight), transparent 1px) 0 0 / 11px 17px,
+    radial-gradient(circle at 8.5px 2.5px, var(--highlight), transparent 1px) 0 0 / 13px 19px,
+    radial-gradient(circle at 5.5px 14.5px, var(--highlight), transparent 1px) 0 0 / 17px 23px,
+    radial-gradient(circle at 12.5px 9.5px, var(--highlight), transparent 1px) 0 0 / 19px 13px,
+    radial-gradient(circle at 10.5px 20.5px, var(--highlight), transparent 1px) 0 0 / 29px 23px,
+    radial-gradient(circle at 21.5px 7.5px, var(--highlight), transparent 1px) 0 0 / 31px 19px,
+    radial-gradient(circle at 2.5px 24.5px, var(--highlight), transparent 1px) 0 0 / 23px 37px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-finish='metallic'] {
+    --light: 0.25;
+  }
+}
