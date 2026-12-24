@@ -1,0 +1,39 @@
+#controls select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid #66636b;
+  border-radius: 4px;
+  background: #ecece9;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+}
+
+.ui-layers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.ui-suggestions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-suggestions > [hidden] {
+  display: none;
+}
+
+#controls .ui-suggestions [data-load] {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 0;
+}
+
+.ui-suggestions .ui-chip {
+  margin: -1px 0 -1px -1px;
+}
