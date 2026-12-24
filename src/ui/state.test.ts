@@ -3,7 +3,7 @@ import { DB16 } from '../color';
 import type { AppState } from '../types';
 import { addSwatch, DEFAULT_STATE, deleteSwatch, formatColor, loadState, mergeShared, renameSwatch, saveState, setChannel, setHex } from './state';
 
-const state: AppState = { ...DEFAULT_STATE, current: { c: 0.123, m: 0.456, y: 0.789, k: 0.1 } };
+const state: AppState = { ...DEFAULT_STATE, current: { c: 0.123, m: 0.456, y: 0.789, k: 0.1 }, finish: 'metallic' };
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -44,7 +44,7 @@ test('the readouts give back the typed hex and show whole numbers', () => {
 test('swatches can be saved, renamed and deleted', () => {
   const two = addSwatch(addSwatch(state));
   const [first, second] = two.saved;
-  expect(first.cmyk).toEqual(state.current);
+  expect(first).toMatchObject({ cmyk: state.current, finish: 'metallic' });
 
   const renamed = renameSwatch(two, second.id, 'Sky');
   expect(renamed.saved).toEqual([first, { ...second, name: 'Sky' }]);
@@ -81,6 +81,7 @@ test('a v1 state keeps its values and gets defaults for the new parts', () => {
   stubStorage({ 'cmyk-picker/v1': JSON.stringify(V1) });
   expect(loadState()).toEqual({
     ...V1,
+    finish: 'matt',
     settings: { ...V1.settings, layers: { c: true, m: true, y: true, k: true }, preset: 'standard' },
     palette: { name: 'DB16', swatches: DB16 },
     showSuggestions: true,
@@ -97,6 +98,7 @@ const [first, second] = addSwatch(addSwatch(state)).saved;
 /** Nothing in it is a default, so a lost part shows. */
 const FULL: AppState = {
   current: state.current,
+  finish: state.finish,
   saved: [first, second],
   settings: { dotPitch: 8, grain: 0.1, misregister: 0.2, spin: false, layers: { c: false, m: false, y: false, k: false }, preset: 'riso' },
   palette: { name: 'Mine', swatches: [{ ...first, id: 'mine-1' }, { ...second, id: 'mine-2' }] },
@@ -110,6 +112,9 @@ test.each<[string, object, Partial<AppState>]>([
   ['missing ink layer', { settings: { ...settings, layers: { ...settings.layers, k: undefined } } }, { settings: { ...settings, layers: { ...settings.layers, k: true } } }],
   ['missing group of settings', { settings: undefined }, { settings: DEFAULT_STATE.settings }],
   ['current color', { current: { ...state.current, k: '0.1' } }, { current: DEFAULT_STATE.current }],
+  ['unknown finish', { finish: 'satin' }, { finish: 'matt' }],
+  // A swatch without a finish is matt.
+  ['unknown swatch finish', { saved: [{ ...first, finish: 'satin' }, second] }, { saved: [{ ...first, finish: undefined }, second] }],
   ['saved swatch', { saved: [{ id: 'a', name: 'Sky' }, null, second] }, { saved: [second] }],
   ['palette swatch', { palette: { name: 'Mine', swatches: [null, second] } }, { palette: { name: 'Mine', swatches: [second] } }],
   ['palette name', { palette: { ...palette, name: 1 } }, { palette: { ...palette, name: 'Imported palette' } }],
@@ -155,10 +160,10 @@ test('repeated ids get new ones, the same on every read', () => {
 });
 
 test('a change is made to what other tabs stored, not to an old copy', () => {
-  const [third] = addSwatch(state).saved;
+  const [third] = addSwatch({ ...state, finish: 'gloss' }).saved;
   const renamed = { ...second, name: 'Sky' };
   // Another tab deleted the first swatch, saved a third one and imported a palette.
-  const stored = { ...DEFAULT_STATE, saved: [second, third], palette };
+  const stored: AppState = { ...DEFAULT_STATE, finish: 'gloss', saved: [second, third], palette };
   const seen = { ...state, saved: [first, second] };
 
   const toggled = { ...seen, showSuggestions: false };
