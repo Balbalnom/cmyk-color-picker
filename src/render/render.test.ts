@@ -6,9 +6,11 @@ import {
   MARKER_OUTLINE,
   MARKER_RADIUS,
   MARKER_SIZE,
+  SPOT_PAPER,
   type Vec3,
   blobPosition,
   pickSpot,
+  pickSuggestion,
   viewAxes,
 } from './layout';
 import { regionMeshes, roundedBoxMesh } from './regions';
@@ -63,11 +65,14 @@ function contains(mesh: number[], [x, y, z]: Vec3): boolean {
 
 const isInCube = (mesh: number[]) => mesh.every((v) => Math.abs(v) <= 0.5 + 1e-9);
 
-test('the canvas holds the marker with its outline at a cube corner, at any angle', () => {
+test.each([
+  ['the marker with its outline', MARKER_OUTLINE],
+  ['a suggestion spot with its rim', SPOT_PAPER],
+])('the canvas holds %s at a cube corner, at any angle', (_, size) => {
   const marker = roundedBoxMesh(MARKER_SIZE, MARKER_RADIUS);
   const farthest = Math.max(
     ...Array.from({ length: marker.length / 3 }, (_, i) =>
-      Math.hypot(...marker.slice(3 * i, 3 * i + 3).map((v) => 0.5 + v * MARKER_OUTLINE)),
+      Math.hypot(...marker.slice(3 * i, 3 * i + 3).map((v) => 0.5 + v * size)),
     ),
   );
   expect(farthest).toBeGreaterThan(0.9); // The mesh is there.
@@ -144,5 +149,25 @@ describe('pickSpot', () => {
     const [x, y] = viewAxes(view).map((axis) => axis[0] * seen[0] + axis[1] * seen[1] + axis[2] * seen[2]);
     const { point } = pickSpot([CUBE, SMALL], [CYAN, BLACK], view, x, y)!;
     point.forEach((v, i) => expect(v).toBeCloseTo(seen[i], 9));
+  });
+});
+
+describe('pickSuggestion', () => {
+  const view = { yaw: 0.6, pitch: 0.5 };
+  const project = (p: Vec3) => viewAxes(view).map((axis) => axis[0] * p[0] + axis[1] * p[1] + axis[2] * p[2]);
+
+  test('returns the exact colour of the spot seen there, up to the edge of its rim', () => {
+    const suggestion = { c: 0.123456789, m: 0.7, y: 0.31, k: 0.2 };
+    const [x, y] = project(blobPosition(suggestion));
+    const radius = MARKER_SIZE * SPOT_PAPER;
+    expect(pickSuggestion([WHITE, suggestion, BLACK], view, x + radius * 0.99, y)!.cmyk).toBe(suggestion);
+    expect(pickSuggestion([WHITE, suggestion, BLACK], view, x + radius * 1.01, y)).toBeNull();
+  });
+
+  test('returns the spot drawn last where spots overlap', () => {
+    const under = { c: 0.5, m: 0.5, y: 0.5, k: 0 };
+    const over = { c: 0.51, m: 0.5, y: 0.5, k: 0 };
+    const [x, y] = project(blobPosition(under));
+    expect(pickSuggestion([under, over], view, x, y)!.cmyk).toBe(over);
   });
 });

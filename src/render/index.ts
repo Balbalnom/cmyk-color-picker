@@ -5,9 +5,14 @@ import {
   MARKER_PAPER,
   MARKER_RADIUS,
   MARKER_SIZE,
+  SPOT,
+  SPOT_PAPER,
+  type Spot,
+  type Vec3,
   type View,
   blobPosition,
   pickSpot,
+  pickSuggestion,
   viewAxes,
 } from './layout';
 import { regionMeshes, roundedBoxMesh } from './regions';
@@ -143,10 +148,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   let scene: Scene | null = null;
   let pick = (_cmyk: CMYK) => {};
   /** The last clicked spot, for as long as its colour stays the current one. */
-  let picked: ReturnType<typeof pickSpot> = null;
+  let picked: Spot | null = null;
   let needsDraw = false;
 
-  const draw = ({ swatches, current, settings, inks }: Scene, pixelRatio: number) => {
+  const draw = ({ swatches, current, settings, inks, suggestions }: Scene) => {
     const { width, height } = canvas;
     gl.viewport(0, 0, width, height);
 
@@ -161,7 +166,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     gl.uniform1f(inkPass.uniform('size'), 1);
     let layer = 1;
     const drawShape = (ink: number[], start: number, mesh: number[]) => {
-      layer -= 2 / (regions.length + 4);
+      layer -= 2 / (regions.length + 2 * suggestions.length + 4);
       gl.uniform1f(inkPass.uniform('layer'), layer);
       gl.uniform4fv(inkPass.uniform('ink'), ink);
       gl.drawArrays(gl.TRIANGLES, start / 3, mesh.length / 3);
@@ -172,15 +177,24 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       start += regions[i].length;
     });
 
-    // Without blending, the marker replaces the inks under it: a dark outline, a rim of bare paper, then its own inks.
+    // Without blending, a mark replaces the inks under it.
     gl.disable(gl.BLEND);
-    gl.uniform3fv(inkPass.uniform('centre'), picked?.point ?? blobPosition(current));
-    gl.uniform1f(inkPass.uniform('size'), MARKER_OUTLINE);
-    drawShape([0, 0, 0, 1], 0, markerMesh);
-    gl.uniform1f(inkPass.uniform('size'), MARKER_PAPER);
-    drawShape([0, 0, 0, 0], 0, markerMesh);
-    gl.uniform1f(inkPass.uniform('size'), 1);
-    drawShape([current.c, current.m, current.y, current.k], 0, markerMesh);
+    const drawMark = (centre: Vec3, size: number, ink: number[]) => {
+      gl.uniform3fv(inkPass.uniform('centre'), centre);
+      gl.uniform1f(inkPass.uniform('size'), size);
+      drawShape(ink, 0, markerMesh);
+    };
+    // A dark outline, a rim of bare paper, then the marker's own inks.
+    const centre = picked?.point ?? blobPosition(current);
+    drawMark(centre, MARKER_OUTLINE, [0, 0, 0, 1]);
+    drawMark(centre, MARKER_PAPER, [0, 0, 0, 0]);
+    drawMark(centre, 1, [current.c, current.m, current.y, current.k]);
+    // Over the marker, which is larger, so every spot can be seen and clicked.
+    for (const suggestion of suggestions) {
+      const { c, m, y, k } = suggestion;
+      drawMark(blobPosition(suggestion), SPOT_PAPER, [0, 0, 0, 0]);
+      drawMark(blobPosition(suggestion), SPOT, [c, m, y, k]);
+    }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(printPass.program);
@@ -190,7 +204,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       settings.layers[ink] ? unitRgb(inks[ink]) : [1, 1, 1],
     );
     gl.uniform3fv(printPass.uniform('inkColours'), inkColours);
-    gl.uniform1f(printPass.uniform('pixelRatio'), pixelRatio);
+    gl.uniform1f(printPass.uniform('pixelRatio'), devicePixelRatio);
     gl.uniform1f(printPass.uniform('dotPitch'), settings.dotPitch);
     gl.uniform1f(printPass.uniform('grain'), settings.grain);
     gl.uniform1f(printPass.uniform('misregister'), settings.misregister);
@@ -206,9 +220,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     lastTime = time;
     if (!scene) return;
 
-    const pixelRatio = devicePixelRatio;
-    const width = Math.max(1, Math.round(canvas.clientWidth * pixelRatio));
-    const height = Math.max(1, Math.round(canvas.clientHeight * pixelRatio));
+    const width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
+    const height = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -220,7 +233,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       view.yaw += SPIN_SPEED * seconds;
       needsDraw = true;
     }
-    if (needsDraw) draw(scene, pixelRatio);
+    if (needsDraw) draw(scene);
     needsDraw = false;
   };
   let frame = requestAnimationFrame(tick);
@@ -233,7 +246,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     x: number;
     y: number;
     turning: boolean;
-    spot: ReturnType<typeof pickSpot>;
+    spot: Spot | null;
   } | null = null;
   const listeners = new AbortController();
   const listen = (
@@ -262,7 +275,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const unit = (2 * FRAME) / Math.min(box.width, box.height);
     const x = (e.clientX - box.left - box.width / 2) * unit;
     const y = (box.top + box.height / 2 - e.clientY) * unit;
-    const spot = pickSpot(regions, scene.swatches.map(({ cmyk }) => cmyk), view, x, y);
+    const spot =
+      pickSuggestion(scene.suggestions, view, x, y) ??
+      pickSpot(regions, scene.swatches.map(({ cmyk }) => cmyk), view, x, y);
     drag = { startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, turning: false, spot };
   });
   listen('pointermove', (e) => {
