@@ -19,7 +19,7 @@ export function mountValue(root: HTMLElement, panel: Panel) {
       <p class="ui-hint" id="ui-copy-status" role="status"></p>
       <div class="ui-row">
         <span class="ui-chip" id="ui-printed"></span>
-        <span>As printed: these inks on grey paper, so it differs from the value above.</span>
+        <span>As printed: all four inks and the paper of the chosen preset, so it differs from the value above.</span>
       </div>
     </section>`,
   );
