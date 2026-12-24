@@ -1,4 +1,4 @@
-import type { CMYK, RGB } from '../types';
+import type { CMYK } from '../types';
 
 export type Vec3 = [number, number, number];
 /** Turn around the vertical axis, then tilt towards the viewer, in radians. */
@@ -15,8 +15,6 @@ export const SPOT = 0.5;
 export const SPOT_PAPER = SPOT + MARKER_PAPER - 1;
 /** Distance from the centre to the nearest edge of the canvas: just clears the marker's outline at a cube corner. */
 export const FRAME = 0.962;
-/** Bare paper kept around a picture, as a share of the canvas's shorter side: clears a marker at the picture's edge. */
-export const PICTURE_MARGIN = 0.055;
 
 export function blobPosition({ c, m, y, k }: CMYK): Vec3 {
   const lightness = (ink: number) => 1 - (ink + k - ink * k) - 0.5;
@@ -88,59 +86,4 @@ export function pickSpot(
   if (nearest === -Infinity) return null;
   const [right, up, towards] = axes;
   return { cmyk, point: right.map((v, i) => v * x + up[i] * y + towards[i] * nearest) as Vec3 };
-}
-
-export type Size = { width: number; height: number };
-/** x and y are the left and top edges. */
-export type Box = Size & { x: number; y: number };
-
-/** Where a picture is printed, in whole canvas pixels: as large as fits inside the margin, and centred. */
-export function pictureBox(picture: Size, canvas: Size): Box {
-  const margin = 2 * PICTURE_MARGIN * Math.min(canvas.width, canvas.height);
-  const scale = Math.min((canvas.width - margin) / picture.width, (canvas.height - margin) / picture.height);
-  const width = Math.max(1, Math.round(picture.width * scale));
-  const height = Math.max(1, Math.round(picture.height * scale));
-  return {
-    x: Math.round((canvas.width - width) / 2),
-    y: Math.round((canvas.height - height) / 2),
-    width,
-    height,
-  };
-}
-
-/**
- * The picture pixel at canvas position (x, y) and the pixels under a dot centred there, or null beside the picture.
- * `dot` is the dot's width in canvas pixels.
- */
-export function pictureArea(picture: Size, box: Box, x: number, y: number, dot: number) {
-  if (x < box.x || y < box.y || x >= box.x + box.width || y >= box.y + box.height) return null;
-  const along = (position: number, side: number, shownSide: number) => {
-    const centre = (position * side) / shownSide;
-    const half = (dot * side) / shownSide / 2;
-    const at = Math.floor(centre);
-    // Pixels count when their middle is under the dot. The one at the centre always counts.
-    const start = Math.max(0, Math.min(at, Math.round(centre - half)));
-    const end = Math.min(side, Math.max(at + 1, Math.round(centre + half)));
-    return { at, start, length: end - start };
-  };
-  const across = along(x - box.x, picture.width, box.width);
-  const down = along(y - box.y, picture.height, box.height);
-  return {
-    x: across.at,
-    y: down.at,
-    dot: { x: across.start, y: down.start, width: across.length, height: down.length },
-  };
-}
-
-/** The average colour of premultiplied RGBA pixels on white, which prints as bare paper. */
-export function averageColour(pixels: Uint8Array): RGB {
-  const sum = { r: 0, g: 0, b: 0 };
-  for (let i = 0; i < pixels.length; i += 4) {
-    const bare = 255 - pixels[i + 3];
-    sum.r += pixels[i] + bare;
-    sum.g += pixels[i + 1] + bare;
-    sum.b += pixels[i + 2] + bare;
-  }
-  const count = pixels.length / 4;
-  return { r: sum.r / count, g: sum.g / count, b: sum.b / count };
 }

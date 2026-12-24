@@ -35,8 +35,6 @@ export type Scene = {
   settings: PrintSettings;
   inks: InkSet;
   suggestions: CMYK[];
-  /** Printed in place of the cube. */
-  image: ImageBitmap | null;
 };
 
 export type Stage = {
