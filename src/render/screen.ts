@@ -9,31 +9,52 @@ export const PLATE_OFFSETS = [
   [0, 0],
 ];
 
+/** Strips a pixel is cut into. With 6, 3-pixel dots already miss the ink amount by over a point. */
+const STRIPS = 8;
+
 /**
- * How much of the point (x, y) is covered by an ink's dots, 0–1. All lengths are device pixels.
+ * How much of the pixel centred on (x, y) is covered by an ink's dots, 0–1. All lengths are
+ * device pixels, and the pitch is at least 3. The pixel is a square turned along with the dot
+ * grid, so its cover adds up to the ink amount even where the grid lines up with the pixels.
  * DOT_GLSL is the same function for the shader: change both together.
  */
 export function dotCoverage(amount: number, x: number, y: number, angle: number, pitch: number): number {
+  // The radius that covers `amount` of a cell: exact until neighbouring dots touch at π/4,
+  // then a close fit up to the cell's corner. 4.675 makes the two meet; 0.7071068 is √½ rounded
+  // up, so full ink leaves no gaps.
+  const bare = 1 - amount;
+  const radius =
+    pitch * (amount < Math.PI / 4 ? Math.sqrt(amount / Math.PI) : 0.7071068 - Math.sqrt(bare / (4 + 4.675 * bare)));
+
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  const u = (x * cos + y * sin) / pitch;
-  const v = (y * cos - x * sin) / pitch;
-  const distance = Math.hypot(u - Math.floor(u) - 0.5, v - Math.floor(v) - 0.5) * pitch;
-
-  // The radius that covers `amount` of a cell: exact until neighbouring dots touch at π/4,
-  // then a close fit up to the cell's corner.
-  const radius = amount < Math.PI / 4 ? Math.sqrt(amount / Math.PI) : Math.SQRT1_2 - Math.sqrt((1 - amount) / 5);
-  // The edge is one pixel wide. Near 0 and 1 it moves by half a pixel, so no ink leaves
-  // the paper bare and full ink leaves no gaps.
-  const edgeShift = (2 * amount - 1) ** 3 / 2;
-  return Math.min(1, Math.max(0, radius * pitch - distance + edgeShift + 0.5));
+  const fromDot = (v: number) => Math.abs(v - pitch * Math.floor(v / pitch) - pitch / 2);
+  const u = fromDot(x * cos + y * sin);
+  let cover = 0;
+  for (let i = 0; i < STRIPS; i++) {
+    const v = fromDot(y * cos - x * sin + (i + 0.5) / STRIPS - 0.5);
+    // The strip crosses this dot, and maybe the next one along, for `halfChord` either side of its centre.
+    const halfChord = Math.sqrt(Math.max(0, radius * radius - v * v));
+    const here = Math.max(0, Math.min(halfChord - u + 0.5, 2 * halfChord));
+    const next = Math.max(0, halfChord - (pitch - u) + 0.5);
+    cover += Math.min(1, here + next);
+  }
+  return cover / STRIPS;
 }
 
 export const DOT_GLSL = `
 float dotCoverage(float amount, vec2 p, float angle, float pitch) {
+  float bare = 1.0 - amount;
+  float radius = pitch * (amount < 0.7853982 ? sqrt(amount / 3.1415927) : 0.7071068 - sqrt(bare / (4.0 + 4.675 * bare)));
   float c = cos(angle), s = sin(angle);
-  vec2 cell = fract(vec2(p.x * c + p.y * s, p.y * c - p.x * s) / pitch) - 0.5;
-  float radius = amount < 0.7853982 ? sqrt(amount / 3.1415927) : 0.7071068 - sqrt((1.0 - amount) / 5.0);
-  float t = 2.0 * amount - 1.0;
-  return clamp((radius - length(cell)) * pitch + t * t * t / 2.0 + 0.5, 0.0, 1.0);
+  float u = abs(mod(p.x * c + p.y * s, pitch) - pitch / 2.0);
+  float cover = 0.0;
+  for (int i = 0; i < ${STRIPS}; i++) {
+    float v = abs(mod(p.y * c - p.x * s + (float(i) + 0.5) / ${STRIPS}.0 - 0.5, pitch) - pitch / 2.0);
+    float halfChord = sqrt(max(0.0, radius * radius - v * v));
+    float here = max(0.0, min(halfChord - u + 0.5, 2.0 * halfChord));
+    float next = max(0.0, halfChord - (pitch - u) + 0.5);
+    cover += min(1.0, here + next);
+  }
+  return cover / ${STRIPS}.0;
 }`;
