@@ -1,0 +1,61 @@
+.ui-finish {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+#ui-finish-chip {
+  flex: 1;
+  border: 1px solid #66636b;
+  border-radius: 4px;
+}
+
+#controls input[type='radio'] {
+  width: 24px;
+  margin: 0;
+  accent-color: #15131a;
+}
+
+/* Stays in view next to the chip in use: the chart can be taller than a phone screen. */
+#ui-paint-name {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 4px 0;
+  background: #d9d9d7;
+  overflow-wrap: anywhere;
+}
+
+.ui-chart {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 4px;
+  /* Keeps the focus ring of the first row out from under the name. */
+  margin-top: 5px;
+}
+
+#controls .ui-chart button {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 50px;
+  padding: 2px;
+  border-color: transparent;
+  background: none;
+  font-size: 12px;
+  line-height: 16px;
+  /* Room for the name above, so it never covers the chip with the focus. */
+  scroll-margin: 64px 0 8px;
+}
+
+.ui-chart span {
+  flex: 1;
+  width: 100%;
+  border: 1px solid #66636b;
+  border-radius: 3px;
+}
+
+#controls .ui-chart [aria-selected='true'] {
+  background: #15131a;
+  color: #ecece9;
+}
