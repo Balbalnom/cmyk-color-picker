@@ -1,4 +1,5 @@
 import type { Swatch } from '../types';
+import { FINISH_LABELS, paintChip } from './finish';
 import { addSection, type Panel, printed } from './panel';
 import { addSwatch, deleteSwatch, renameSwatch } from './state';
 
@@ -18,7 +19,7 @@ export function mountSaved(root: HTMLElement, panel: Panel) {
 
   const list = find('#ui-saved');
   const rows = new Map<string, ReturnType<typeof createRow>>();
-  function createRow({ id, cmyk }: Swatch) {
+  function createRow({ id, cmyk, finish = 'matt' }: Swatch) {
     const item = document.createElement('li');
     item.className = 'ui-row';
     item.innerHTML = `
@@ -26,7 +27,7 @@ export function mountSaved(root: HTMLElement, panel: Panel) {
       <input type="text" aria-label="Swatch name" autocomplete="off" />
       <button type="button">Delete</button>`;
     const [load, name, remove] = item.children as unknown as [HTMLButtonElement, HTMLInputElement, HTMLButtonElement];
-    load.addEventListener('click', () => panel.onChange({ ...panel.state, current: cmyk }));
+    load.addEventListener('click', () => panel.onChange({ ...panel.state, current: cmyk, finish }));
     name.addEventListener('input', () => panel.onChange(renameSwatch(panel.state, id, name.value)));
     remove.addEventListener('click', () => {
       panel.onChange(deleteSwatch(panel.state, id));
@@ -47,8 +48,9 @@ export function mountSaved(root: HTMLElement, panel: Panel) {
       rows.set(swatch.id, row);
       // A field keeps the focus while the user is in another tab, and the name may be changed there.
       if (row.name !== document.activeElement || !document.hasFocus()) row.name.value = swatch.name;
-      row.load.style.backgroundColor = printed(swatch.cmyk, panel.state);
-      row.load.ariaLabel = `Load ${swatch.name}`;
+      const { finish = 'matt' } = swatch;
+      paintChip(row.load, printed(swatch.cmyk, panel.state), finish);
+      row.load.ariaLabel = `Load ${swatch.name}, ${FINISH_LABELS[finish].toLowerCase()}`;
       row.remove.ariaLabel = `Delete ${swatch.name}`;
     }
   };
