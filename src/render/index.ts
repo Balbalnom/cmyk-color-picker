@@ -1,5 +1,7 @@
+import { rgbToCmyk } from '../color';
 import type { CMYK, RGB, Scene, Stage } from '../types';
 import {
+  type Box,
   FRAME,
   MARKER_OUTLINE,
   MARKER_PAPER,
@@ -7,12 +9,16 @@ import {
   MARKER_SIZE,
   SPOT,
   SPOT_PAPER,
+  type Size,
   type Spot,
   type Vec3,
   type View,
+  averageColour,
   blobPosition,
   pickSpot,
   pickSuggestion,
+  pictureArea,
+  pictureBox,
   viewAxes,
 } from './layout';
 import { regionMeshes, roundedBoxMesh } from './regions';
@@ -41,9 +47,26 @@ uniform vec4 ink;
 out vec4 amounts;
 void main() { amounts = ink; }`;
 
-const PRINT_VERTEX = `#version 300 es
+/** Fills the viewport. */
+const FULL_VERTEX = `#version 300 es
+out vec2 fromTopLeft;
 void main() {
-  gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0);
+  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+  fromTopLeft = vec2(0.5 + 0.5 * p.x, 0.5 - 0.5 * p.y);
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+/** The formula of rgbToCmyk. The picture's colours are premultiplied, so adding 1 - alpha puts them on white. */
+const PICTURE_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D picture;
+in vec2 fromTopLeft;
+out vec4 amounts;
+void main() {
+  vec4 texel = texture(picture, fromTopLeft);
+  vec3 rgb = texel.rgb + 1.0 - texel.a;
+  float most = max(rgb.r, max(rgb.g, rgb.b));
+  amounts = most == 0.0 ? vec4(0, 0, 0, 1) : vec4((most - rgb) / most, 1.0 - most);
 }`;
 
 const PRINT_FRAGMENT = `#version 300 es
@@ -114,7 +137,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   }
 
   const inkPass = createProgram(gl, INK_VERTEX, INK_FRAGMENT);
-  const printPass = createProgram(gl, PRINT_VERTEX, PRINT_FRAGMENT);
+  const printPass = createProgram(gl, FULL_VERTEX, PRINT_FRAGMENT);
+  const picturePass = createProgram(gl, FULL_VERTEX, PICTURE_FRAGMENT);
 
   const markerMesh = roundedBoxMesh(MARKER_SIZE, MARKER_RADIUS);
   /** One mesh per swatch, in order. */
@@ -144,14 +168,54 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   gl.useProgram(printPass.program);
   gl.uniform1fv(printPass.uniform('angles'), SCREEN_ANGLES);
   gl.uniform2fv(printPass.uniform('offsets'), PLATE_OFFSETS.flat());
+  // The picture has texture unit 1 to itself; the ink amounts stay bound to unit 0.
+  gl.useProgram(picturePass.program);
+  gl.uniform1i(picturePass.uniform('picture'), 1);
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const view: View = { yaw: 2.2, pitch: 0.5 };
   let scene: Scene | null = null;
   let pick = (_cmyk: CMYK) => {};
-  /** The last clicked spot, for as long as its colour stays the current one. */
+  /** The last clicked spot of the cube, for as long as its colour stays the current one. */
   let picked: Spot | null = null;
+  type Picture = Size & { texture: WebGLTexture; picked: Spot | null };
+  /** The open picture, with its own last clicked spot. */
+  let picture: Picture | null = null;
   let needsDraw = false;
+
+  const openPicture = (image: ImageBitmap | null) => {
+    gl.deleteTexture(picture?.texture ?? null);
+    picture = image && { width: image.width, height: image.height, texture: gl.createTexture(), picked: null };
+    if (!image) return;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, picture!.texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    // Enlarged pixels are not blended, so what is printed is what a click picks.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
+  };
+
+  /** The picture's colour at a canvas position, averaged over one dot, or null on bare paper. */
+  const pickPicture = (from: Picture, x: number, y: number, dot: number) => {
+    const area = pictureArea(from, pictureBox(from, canvas), x, y, dot);
+    if (!area) return null;
+    const source = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, source);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, from.texture, 0);
+    const read = (box: Box) => {
+      const pixels = new Uint8Array(box.width * box.height * 4);
+      gl.readPixels(box.x, box.y, box.width, box.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels;
+    };
+    const seeThrough = read({ x: area.x, y: area.y, width: 1, height: 1 })[3] === 0;
+    const colour = averageColour(read(area.dot));
+    gl.deleteFramebuffer(source);
+    return seeThrough ? null : rgbToCmyk(colour);
+  };
 
   /** withMarks is false for the saved picture, which shows neither the marker nor the suggestion spots. */
   const draw = ({ swatches, current, settings, inks, suggestions }: Scene, withMarks: boolean) => {
@@ -160,7 +224,15 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, inkTarget);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.BLEND);
+    if (picture) {
+      const box = pictureBox(picture, canvas);
+      gl.viewport(box.x, height - box.y - box.height, box.width, box.height);
+      gl.useProgram(picturePass.program);
+      gl.disable(gl.DEPTH_TEST); // So it stays behind the marker.
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST);
+      gl.viewport(0, 0, width, height);
+    }
     gl.useProgram(inkPass.program);
     const scale = Math.min(width, height) / FRAME;
     gl.uniform2f(inkPass.uniform('viewScale'), scale / width, scale / height);
@@ -174,22 +246,26 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       gl.uniform4fv(inkPass.uniform('ink'), ink);
       gl.drawArrays(gl.TRIANGLES, start / 3, mesh.length / 3);
     };
-    let start = markerMesh.length;
-    swatches.forEach(({ cmyk: { c, m, y, k } }, i) => {
-      drawShape([c, m, y, k], start, regions[i]);
-      start += regions[i].length;
-    });
+    if (!picture) {
+      gl.enable(gl.BLEND);
+      let start = markerMesh.length;
+      swatches.forEach(({ cmyk: { c, m, y, k } }, i) => {
+        drawShape([c, m, y, k], start, regions[i]);
+        start += regions[i].length;
+      });
+      // Without blending, a mark replaces the inks under it.
+      gl.disable(gl.BLEND);
+    }
 
-    // Without blending, a mark replaces the inks under it.
-    gl.disable(gl.BLEND);
     const drawMark = (centre: Vec3, size: number, ink: number[]) => {
       gl.uniform3fv(inkPass.uniform('centre'), centre);
       gl.uniform1f(inkPass.uniform('size'), size);
       drawShape(ink, 0, markerMesh);
     };
-    if (withMarks) {
+    // A colour that was not clicked in the picture has no place there.
+    const centre = picture ? picture.picked?.point : (picked?.point ?? blobPosition(current));
+    if (withMarks && centre) {
       // A dark outline, a rim of bare paper, then the marker's own inks.
-      const centre = picked?.point ?? blobPosition(current);
       drawMark(centre, MARKER_OUTLINE, [0, 0, 0, 1]);
       drawMark(centre, MARKER_PAPER, [0, 0, 0, 0]);
       drawMark(centre, 1, [current.c, current.m, current.y, current.k]);
@@ -234,7 +310,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
       needsDraw = true;
     }
-    if (scene.settings.spin && !hovering && !drag && !reducedMotion.matches) {
+    if (scene.settings.spin && !picture && !hovering && !drag && !reducedMotion.matches) {
       view.yaw += SPIN_SPEED * seconds;
       needsDraw = true;
     }
@@ -280,15 +356,24 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const unit = (2 * FRAME) / Math.min(box.width, box.height);
     const x = (e.clientX - box.left - box.width / 2) * unit;
     const y = (box.top + box.height / 2 - e.clientY) * unit;
-    const spot =
-      pickSuggestion(scene.suggestions, view, x, y) ??
-      pickSpot(regions, scene.swatches.map(({ cmyk }) => cmyk), view, x, y);
+    let spot: Spot | null;
+    if (picture) {
+      const pixels = canvas.width / box.width;
+      const dot = scene.settings.dotPitch * devicePixelRatio;
+      const cmyk = pickPicture(picture, (e.clientX - box.left) * pixels, (e.clientY - box.top) * pixels, dot);
+      const [right, up] = viewAxes(view);
+      spot = cmyk && { cmyk, point: right.map((v, i) => v * x + up[i] * y) as Vec3 };
+    } else {
+      spot =
+        pickSuggestion(scene.suggestions, view, x, y) ??
+        pickSpot(regions, scene.swatches.map(({ cmyk }) => cmyk), view, x, y);
+    }
     drag = { startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, turning: false, spot };
   });
   listen('pointermove', (e) => {
     if (!drag || !e.isPrimary) return;
     drag.turning ||= Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > CLICK_SLOP;
-    if (!drag.turning) return;
+    if (!drag.turning || picture) return;
     canvas.style.cursor = 'grabbing';
     view.yaw += (e.clientX - drag.x) * DRAG_SPEED;
     const pitch = view.pitch + (e.clientY - drag.y) * DRAG_SPEED;
@@ -302,15 +387,21 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const { turning, spot } = drag;
     endDrag();
     if (turning || !spot) return;
-    picked = spot;
+    if (picture) picture.picked = spot;
+    else picked = spot;
     pick(spot.cmyk);
   });
   listen('pointercancel', endDrag);
 
   return {
     setScene(next) {
+      if (next.image !== (scene?.image ?? null)) {
+        openPicture(next.image);
+        endDrag(); // The button went down on what was there before.
+      }
       scene = next;
       if (next.current !== picked?.cmyk) picked = null;
+      if (picture && next.current !== picture.picked?.cmyk) picture.picked = null;
       const positions = next.swatches.map(({ cmyk }) => blobPosition(cmyk));
       const key = positions.join();
       if (key !== regionsKey) {
@@ -335,6 +426,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       listeners.abort();
       gl.deleteProgram(inkPass.program);
       gl.deleteProgram(printPass.program);
+      gl.deleteProgram(picturePass.program);
+      openPicture(null);
       gl.deleteBuffer(meshBuffer);
       gl.deleteTexture(inkTexture);
       gl.deleteRenderbuffer(layers);
