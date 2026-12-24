@@ -1,4 +1,3 @@
-import { INKS } from '../inks';
 import type { CMYK, RGB, Scene, Stage } from '../types';
 import {
   FRAME,
@@ -136,8 +135,6 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   gl.useProgram(printPass.program);
-  gl.uniform3fv(printPass.uniform('paper'), unitRgb(INKS.paper));
-  gl.uniform3fv(printPass.uniform('inkColours'), [INKS.c, INKS.m, INKS.y, INKS.k].flatMap(unitRgb));
   gl.uniform1fv(printPass.uniform('angles'), SCREEN_ANGLES);
   gl.uniform2fv(printPass.uniform('offsets'), PLATE_OFFSETS.flat());
 
@@ -149,7 +146,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   let picked: ReturnType<typeof pickSpot> = null;
   let needsDraw = false;
 
-  const draw = ({ swatches, current, settings }: Scene, pixelRatio: number) => {
+  const draw = ({ swatches, current, settings, inks }: Scene, pixelRatio: number) => {
     const { width, height } = canvas;
     gl.viewport(0, 0, width, height);
 
@@ -187,6 +184,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(printPass.program);
+    gl.uniform3fv(printPass.uniform('paper'), unitRgb(inks.paper));
+    // An ink that is switched off prints white, which leaves the paper as it is.
+    const inkColours = (['c', 'm', 'y', 'k'] as const).flatMap((ink) =>
+      settings.layers[ink] ? unitRgb(inks[ink]) : [1, 1, 1],
+    );
+    gl.uniform3fv(printPass.uniform('inkColours'), inkColours);
     gl.uniform1f(printPass.uniform('pixelRatio'), pixelRatio);
     gl.uniform1f(printPass.uniform('dotPitch'), settings.dotPitch);
     gl.uniform1f(printPass.uniform('grain'), settings.grain);
