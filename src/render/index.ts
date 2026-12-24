@@ -1,4 +1,3 @@
-import { INKS } from '../inks';
 import type { CMYK, RGB, Scene, Stage } from '../types';
 import {
   FRAME,
@@ -6,9 +5,14 @@ import {
   MARKER_PAPER,
   MARKER_RADIUS,
   MARKER_SIZE,
+  SPOT,
+  SPOT_PAPER,
+  type Spot,
+  type Vec3,
   type View,
   blobPosition,
   pickSpot,
+  pickSuggestion,
   viewAxes,
 } from './layout';
 import { regionMeshes, roundedBoxMesh } from './regions';
@@ -47,14 +51,14 @@ precision highp float;
 precision highp int;
 uniform sampler2D inkAmounts;
 uniform vec3 paper;
-uniform vec3 inkColours[4];
+uniform vec3 inkColors[4];
 uniform float angles[4];
 uniform vec2 offsets[4];
 uniform float pixelRatio;
 uniform float dotPitch;
 uniform float grain;
 uniform float misregister;
-out vec4 colour;
+out vec4 color;
 ${DOT_GLSL}
 
 float noise(uvec2 p) {
@@ -69,13 +73,13 @@ void main() {
   for (int i = 0; i < 4; i++) {
     vec2 p = gl_FragCoord.xy - offsets[i] * misregister * pixelRatio;
     float amount = texelFetch(inkAmounts, ivec2(p), 0)[i];
-    print *= mix(vec3(1), inkColours[i], dotCoverage(amount, p, angles[i], dotPitch * pixelRatio));
+    print *= mix(vec3(1), inkColors[i], dotCoverage(amount, p, angles[i], dotPitch * pixelRatio));
   }
   uvec2 cssPixel = uvec2(gl_FragCoord.xy / pixelRatio);
   print += (noise(cssPixel) - 0.5) * 0.1 * grain;
   // Specks are mid grey, so they show on both bare paper and heavy ink.
   float speck = step(1.0 - 0.004 * grain, noise(cssPixel + 7919u));
-  colour = vec4(mix(print, paper * 0.65, speck), 1);
+  color = vec4(mix(print, paper * 0.65, speck), 1);
 }`;
 
 const unitRgb = ({ r, g, b }: RGB) => [r / 255, g / 255, b / 255];
@@ -102,7 +106,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const message = document.createElement('p');
     message.textContent = 'This picture needs WebGL2, which this browser does not support or has turned off.';
     canvas.replaceWith(message);
-    return { setScene() {}, onPick() {}, dispose: () => message.replaceWith(canvas) };
+    const toPng = () =>
+      Promise.reject(
+        new Error('The picture cannot be saved: it needs WebGL2, which this browser does not support or has turned off.'),
+      );
+    return { setScene() {}, onPick() {}, toPng, dispose: () => message.replaceWith(canvas) };
   }
 
   const inkPass = createProgram(gl, INK_VERTEX, INK_FRAGMENT);
@@ -134,8 +142,6 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   gl.useProgram(printPass.program);
-  gl.uniform3fv(printPass.uniform('paper'), unitRgb(INKS.paper));
-  gl.uniform3fv(printPass.uniform('inkColours'), [INKS.c, INKS.m, INKS.y, INKS.k].flatMap(unitRgb));
   gl.uniform1fv(printPass.uniform('angles'), SCREEN_ANGLES);
   gl.uniform2fv(printPass.uniform('offsets'), PLATE_OFFSETS.flat());
 
@@ -143,11 +149,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const view: View = { yaw: 2.2, pitch: 0.5 };
   let scene: Scene | null = null;
   let pick = (_cmyk: CMYK) => {};
-  /** The last clicked spot, for as long as its colour stays the current one. */
-  let picked: ReturnType<typeof pickSpot> = null;
+  /** The last clicked spot, for as long as its color stays the current one. */
+  let picked: Spot | null = null;
   let needsDraw = false;
 
-  const draw = ({ swatches, current, settings }: Scene, pixelRatio: number) => {
+  /** withMarks is false for the saved picture, which shows neither the marker nor the suggestion spots. */
+  const draw = ({ swatches, current, settings, inks, suggestions }: Scene, withMarks: boolean) => {
     const { width, height } = canvas;
     gl.viewport(0, 0, width, height);
 
@@ -162,7 +169,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     gl.uniform1f(inkPass.uniform('size'), 1);
     let layer = 1;
     const drawShape = (ink: number[], start: number, mesh: number[]) => {
-      layer -= 2 / (regions.length + 4);
+      layer -= 2 / (regions.length + 2 * suggestions.length + 4);
       gl.uniform1f(inkPass.uniform('layer'), layer);
       gl.uniform4fv(inkPass.uniform('ink'), ink);
       gl.drawArrays(gl.TRIANGLES, start / 3, mesh.length / 3);
@@ -173,19 +180,36 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       start += regions[i].length;
     });
 
-    // Without blending, the marker replaces the inks under it: a dark outline, a rim of bare paper, then its own inks.
+    // Without blending, a mark replaces the inks under it.
     gl.disable(gl.BLEND);
-    gl.uniform3fv(inkPass.uniform('centre'), picked?.point ?? blobPosition(current));
-    gl.uniform1f(inkPass.uniform('size'), MARKER_OUTLINE);
-    drawShape([0, 0, 0, 1], 0, markerMesh);
-    gl.uniform1f(inkPass.uniform('size'), MARKER_PAPER);
-    drawShape([0, 0, 0, 0], 0, markerMesh);
-    gl.uniform1f(inkPass.uniform('size'), 1);
-    drawShape([current.c, current.m, current.y, current.k], 0, markerMesh);
+    const drawMark = (centre: Vec3, size: number, ink: number[]) => {
+      gl.uniform3fv(inkPass.uniform('centre'), centre);
+      gl.uniform1f(inkPass.uniform('size'), size);
+      drawShape(ink, 0, markerMesh);
+    };
+    if (withMarks) {
+      // A dark outline, a rim of bare paper, then the marker's own inks.
+      const centre = picked?.point ?? blobPosition(current);
+      drawMark(centre, MARKER_OUTLINE, [0, 0, 0, 1]);
+      drawMark(centre, MARKER_PAPER, [0, 0, 0, 0]);
+      drawMark(centre, 1, [current.c, current.m, current.y, current.k]);
+      // Over the marker, which is larger, so every spot can be seen and clicked.
+      for (const suggestion of suggestions) {
+        const { c, m, y, k } = suggestion;
+        drawMark(blobPosition(suggestion), SPOT_PAPER, [0, 0, 0, 0]);
+        drawMark(blobPosition(suggestion), SPOT, [c, m, y, k]);
+      }
+    }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(printPass.program);
-    gl.uniform1f(printPass.uniform('pixelRatio'), pixelRatio);
+    gl.uniform3fv(printPass.uniform('paper'), unitRgb(inks.paper));
+    // An ink that is switched off prints white, which leaves the paper as it is.
+    const inkColors = (['c', 'm', 'y', 'k'] as const).flatMap((ink) =>
+      settings.layers[ink] ? unitRgb(inks[ink]) : [1, 1, 1],
+    );
+    gl.uniform3fv(printPass.uniform('inkColors'), inkColors);
+    gl.uniform1f(printPass.uniform('pixelRatio'), devicePixelRatio);
     gl.uniform1f(printPass.uniform('dotPitch'), settings.dotPitch);
     gl.uniform1f(printPass.uniform('grain'), settings.grain);
     gl.uniform1f(printPass.uniform('misregister'), settings.misregister);
@@ -201,9 +225,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     lastTime = time;
     if (!scene) return;
 
-    const pixelRatio = devicePixelRatio;
-    const width = Math.max(1, Math.round(canvas.clientWidth * pixelRatio));
-    const height = Math.max(1, Math.round(canvas.clientHeight * pixelRatio));
+    const width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
+    const height = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -215,7 +238,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       view.yaw += SPIN_SPEED * seconds;
       needsDraw = true;
     }
-    if (needsDraw) draw(scene, pixelRatio);
+    if (needsDraw) draw(scene, true);
     needsDraw = false;
   };
   let frame = requestAnimationFrame(tick);
@@ -228,7 +251,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     x: number;
     y: number;
     turning: boolean;
-    spot: ReturnType<typeof pickSpot>;
+    spot: Spot | null;
   } | null = null;
   const listeners = new AbortController();
   const listen = (
@@ -257,7 +280,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const unit = (2 * FRAME) / Math.min(box.width, box.height);
     const x = (e.clientX - box.left - box.width / 2) * unit;
     const y = (box.top + box.height / 2 - e.clientY) * unit;
-    const spot = pickSpot(regions, scene.swatches.map(({ cmyk }) => cmyk), view, x, y);
+    const spot =
+      pickSuggestion(scene.suggestions, view, x, y) ??
+      pickSpot(regions, scene.swatches.map(({ cmyk }) => cmyk), view, x, y);
     drag = { startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, turning: false, spot };
   });
   listen('pointermove', (e) => {
@@ -291,13 +316,28 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       if (key !== regionsKey) {
         regionsKey = key;
         regions = regionMeshes(positions);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([markerMesh, ...regions].flat()), gl.STATIC_DRAW);
+        // The marker comes first and the regions follow in order: draw works out its offsets from that.
+        const meshes = [markerMesh, ...regions];
+        const vertices = new Float32Array(meshes.reduce((length, mesh) => length + mesh.length, 0));
+        let start = 0;
+        for (const mesh of meshes) {
+          vertices.set(mesh, start);
+          start += mesh.length;
+        }
+        gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
       }
       needsDraw = true;
     },
     onPick(cb) {
       pick = cb;
     },
+    toPng: () =>
+      new Promise((resolve, reject) => {
+        if (scene) draw(scene, false);
+        // toBlob copies the canvas before it returns, so the marks are back before the browser shows a frame.
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be saved.'))));
+        if (scene) draw(scene, true);
+      }),
     dispose() {
       cancelAnimationFrame(frame);
       listeners.abort();

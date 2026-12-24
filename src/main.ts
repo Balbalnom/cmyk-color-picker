@@ -1,29 +1,50 @@
-import { DB16 } from './color';
-import { DEFAULT_SETTINGS } from './inks';
+import { suggest } from './color/suggest';
+import { presetInks } from './presets';
 import { createStage } from './render';
 import type { AppState } from './types';
-import { loadState, mountControls, saveState } from './ui';
+import { DEFAULT_STATE, loadState, mountControls, saveState } from './ui';
+import { mergeShared } from './ui/state';
 
-let state: AppState = loadState() ?? {
-  current: { c: 0.75, m: 0.5, y: 0, k: 0.37 },
-  saved: [],
-  settings: DEFAULT_SETTINGS,
-};
+let state = loadState() ?? DEFAULT_STATE;
+/** The state as this tab last read it from storage or wrote it there. */
+let seen = state;
 
 const stage = createStage(document.querySelector<HTMLCanvasElement>('#stage')!);
-const controls = mountControls(document.querySelector<HTMLElement>('#controls')!, state, apply);
+const controls = mountControls(document.querySelector<HTMLElement>('#controls')!, state, apply, {
+  savePicture: () => stage.toPng(),
+});
 
 function render() {
-  stage.setScene({ swatches: [...DB16, ...state.saved], current: state.current, settings: state.settings });
+  const { current, saved, settings, palette, showSuggestions } = state;
+  stage.setScene({
+    swatches: [...palette.swatches, ...saved],
+    current,
+    settings,
+    inks: presetInks(settings.preset),
+    suggestions: showSuggestions ? suggest(current).map(({ cmyk }) => cmyk) : [],
+  });
+}
+
+/** Makes `next` the state, together with what other tabs did to the saved swatches and the palette. */
+function show(next: AppState) {
+  const stored = loadState();
+  state = stored ? mergeShared(next, seen, stored) : next;
+  seen = stored ?? seen;
+  render();
+  controls.update(state);
 }
 
 function apply(next: AppState) {
-  state = next;
-  render();
-  controls.update(state);
-  saveState(state);
+  show(next);
+  // After a failed save, `seen` stays without this change, so the next save tries to add it again.
+  if (saveState(state)) seen = state;
 }
 
 stage.onPick((current) => apply({ ...state, current }));
+
+// Neither one saves: the current color and settings in storage are those of the tab that made the change.
+addEventListener('storage', () => show(state));
+// A tab in the background can miss the storage event.
+document.addEventListener('visibilitychange', () => show(state));
 
 render();

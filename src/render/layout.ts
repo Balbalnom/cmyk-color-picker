@@ -4,12 +4,15 @@ export type Vec3 = [number, number, number];
 /** Turn around the vertical axis, then tilt towards the viewer, in radians. */
 export type View = { yaw: number; pitch: number };
 
-/** Half the side of the picked-colour marker; the colour cube has side 1. */
+/** Half the side of the picked-color marker; the color cube has side 1. */
 export const MARKER_SIZE = 0.066;
 export const MARKER_RADIUS = 0.06;
 /** Sizes of the bare paper under the marker and the dark outline around that, as multiples of the marker. */
 export const MARKER_PAPER = 1.22;
 export const MARKER_OUTLINE = 1.33;
+/** Sizes of a suggestion spot and the paper rim around it, as multiples of the marker. Both rims are equally wide. */
+export const SPOT = 0.5;
+export const SPOT_PAPER = SPOT + MARKER_PAPER - 1;
 /** Distance from the centre to the nearest edge of the canvas: just clears the marker's outline at a cube corner. */
 export const FRAME = 0.962;
 
@@ -28,6 +31,23 @@ export function viewAxes({ yaw, pitch }: View): [Vec3, Vec3, Vec3] {
   ];
 }
 
+/** A color and the point of the cube it was picked at. */
+export type Spot = { cmyk: CMYK; point: Vec3 };
+
+/** The suggestion whose spot is seen at view position (x, y). Later spots are drawn over earlier ones. */
+export function pickSuggestion(suggestions: CMYK[], view: View, x: number, y: number): Spot | null {
+  const [right, up] = viewAxes(view);
+  const along = (axis: Vec3, point: Vec3) => axis[0] * point[0] + axis[1] * point[1] + axis[2] * point[2];
+  let found: Spot | null = null;
+  for (const cmyk of suggestions) {
+    const point = blobPosition(cmyk);
+    // The spot's mesh is a ball to within about a pixel.
+    const distance = Math.hypot(along(right, point) - x, along(up, point) - y);
+    if (distance <= MARKER_SIZE * SPOT_PAPER) found = { cmyk, point };
+  }
+  return found;
+}
+
 /**
  * The inks printed at view position (x, y) and the point of the cube seen there, or null on bare paper.
  * Each mesh prints the inks at its index, mixed as the drawing does.
@@ -38,7 +58,7 @@ export function pickSpot(
   view: View,
   x: number,
   y: number,
-): { cmyk: CMYK; point: Vec3 } | null {
+): Spot | null {
   const axes = viewAxes(view);
   const cmyk = { c: 0, m: 0, y: 0, k: 0 };
   let nearest = -Infinity;
