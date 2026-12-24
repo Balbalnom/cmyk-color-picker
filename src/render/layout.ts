@@ -28,12 +28,22 @@ export function viewAxes({ yaw, pitch }: View): [Vec3, Vec3, Vec3] {
   ];
 }
 
-/** Index of the mesh nearest the viewer at view position (x, y), or -1 on empty paper. */
-export function pickMesh(meshes: number[][], view: View, x: number, y: number): number {
+/**
+ * The inks printed at view position (x, y) and the point of the cube seen there, or null on bare paper.
+ * Each mesh prints the inks at its index, mixed as the drawing does.
+ */
+export function pickSpot(
+  meshes: number[][],
+  inks: CMYK[],
+  view: View,
+  x: number,
+  y: number,
+): { cmyk: CMYK; point: Vec3 } | null {
   const axes = viewAxes(view);
+  const cmyk = { c: 0, m: 0, y: 0, k: 0 };
   let nearest = -Infinity;
-  let picked = -1;
   meshes.forEach((mesh, index) => {
+    let front = -Infinity;
     for (let i = 0; i < mesh.length; i += 9) {
       const [a, b, c] = [i, i + 3, i + 6].map((v) =>
         axes.map((axis) => axis[0] * mesh[v] + axis[1] * mesh[v + 1] + axis[2] * mesh[v + 2]),
@@ -43,12 +53,17 @@ export function pickMesh(meshes: number[][], view: View, x: number, y: number): 
       const [wa, wb, wc] = [area(b, c), area(c, a), area(a, b)];
       const total = wa + wb + wc;
       if (total === 0 || Math.min(wa / total, wb / total, wc / total) < 0) continue;
-      const depth = (wa * a[2] + wb * b[2] + wc * c[2]) / total;
-      if (depth > nearest) {
-        nearest = depth;
-        picked = index;
-      }
+      front = Math.max(front, (wa * a[2] + wb * b[2] + wc * c[2]) / total);
     }
+    if (front === -Infinity) return;
+    nearest = Math.max(nearest, front);
+    const ink = inks[index];
+    cmyk.c = Math.min(1, cmyk.c + ink.c);
+    cmyk.m = Math.min(1, cmyk.m + ink.m);
+    cmyk.y = Math.min(1, cmyk.y + ink.y);
+    cmyk.k += ink.k * (1 - cmyk.k);
   });
-  return picked;
+  if (nearest === -Infinity) return null;
+  const [right, up, towards] = axes;
+  return { cmyk, point: right.map((v, i) => v * x + up[i] * y + towards[i] * nearest) as Vec3 };
 }

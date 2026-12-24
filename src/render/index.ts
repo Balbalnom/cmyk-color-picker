@@ -1,5 +1,5 @@
 import { INKS } from '../inks';
-import type { RGB, Scene, Stage } from '../types';
+import type { CMYK, RGB, Scene, Stage } from '../types';
 import {
   FRAME,
   MARKER_OUTLINE,
@@ -8,7 +8,7 @@ import {
   MARKER_SIZE,
   type View,
   blobPosition,
-  pickMesh,
+  pickSpot,
   viewAxes,
 } from './layout';
 import { regionMeshes, roundedBoxMesh } from './regions';
@@ -142,7 +142,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const view: View = { yaw: 2.2, pitch: 0.5 };
   let scene: Scene | null = null;
-  let pick = (_id: string) => {};
+  let pick = (_cmyk: CMYK) => {};
   let needsDraw = false;
 
   const draw = ({ swatches, current, settings }: Scene, pixelRatio: number) => {
@@ -252,8 +252,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const unit = (2 * FRAME) / Math.min(box.width, box.height);
     const x = (e.clientX - box.left - box.width / 2) * unit;
     const y = (box.top + box.height / 2 - e.clientY) * unit;
-    const picked = pickMesh(regions, view, x, y);
-    if (picked >= 0) pick(scene.swatches[picked].id);
+    const spot = pickSpot(regions, scene.swatches.map(({ cmyk }) => cmyk), view, x, y);
+    if (spot) pick(spot.cmyk);
   });
   listen('pointercancel', () => {
     drag = null;
