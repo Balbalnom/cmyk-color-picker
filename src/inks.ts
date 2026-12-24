@@ -1,0 +1,11 @@
+import type { InkSet, PrintSettings } from './types';
+
+export const INKS: InkSet = {
+  c: { r: 0x19, g: 0xb5, b: 0xd8 },
+  m: { r: 0xe0, g: 0x25, b: 0x7a },
+  y: { r: 0xf2, g: 0xe2, b: 0x1c },
+  k: { r: 0x15, g: 0x13, b: 0x1a },
+  paper: { r: 0xd9, g: 0xd9, b: 0xd7 },
+};
+
+export const DEFAULT_SETTINGS: PrintSettings = { dotPitch: 5, grain: 0.35, misregister: 0.3, spin: true };
