@@ -5,12 +5,12 @@ export type Vec3 = [number, number, number];
 export type View = { yaw: number; pitch: number };
 
 /** Half the side of a blob; the colour cube has side 1. */
-export const BLOB_SIZE = 0.25;
+export const BLOB_SIZE = 0.2;
 /** Corner radius as a share of the half side. */
 export const BLOB_ROUNDNESS = 0.6;
 export const CURRENT_SCALE = 1.6;
-/** Distance from the centre to the nearest edge of the canvas. */
-export const FRAME = 1.2;
+/** Distance from the centre to the nearest edge of the canvas: just clears the current blob at a cube corner. */
+export const FRAME = 1.28;
 
 export function blobPosition({ c, m, y, k }: CMYK): Vec3 {
   const lightness = (ink: number) => 1 - (ink + k - ink * k) - 0.5;
