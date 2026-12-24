@@ -126,6 +126,9 @@ export function regionMesh(planes: Plane[]): number[] {
   return roundedMesh(planes, radius);
 }
 
+/** The meshes of the last division by their planes. Most of them stay the same when one position comes or goes. */
+let lastMeshes = new Map<string, number[]>();
+
 /**
  * Divides the colour cube: the triangles of the rounded part nearer to each position than to any other.
  * A repeated position gets none.
@@ -133,9 +136,24 @@ export function regionMesh(planes: Plane[]): number[] {
 export function regionMeshes(positions: Vec3[]): number[][] {
   const distanceBetween = (a: Vec3, b: Vec3) => Math.hypot(...addScaled(a, b, -1));
   const isFirst = positions.map((p, i) => !positions.slice(0, i).some((q) => distanceBetween(p, q) < SAME_POSITION));
-  return positions.map((p, i) => {
+  const meshes = new Map<string, number[]>();
+  const regions = positions.map((p, i) => {
     if (!isFirst[i]) return [];
-    const others = positions.filter((_, j) => j !== i && isFirst[j]);
-    return regionMesh([...boxPlanes(0.5), ...others.map((q) => planeBetween(p, q))]);
+    const planes = boxPlanes(0.5);
+    // Nearest first, so that far planes are soon seen to miss the region. Leaving those out also keeps
+    // the rounded shape: every ball that fits in the region is inside them too.
+    const others = positions
+      .filter((_, j) => j !== i && isFirst[j])
+      .sort((a, b) => distanceBetween(a, p) - distanceBetween(b, p));
+    for (const q of others) {
+      const plane = planeBetween(p, q);
+      if (faceCorners(plane, planes).length > 0) planes.push(plane);
+    }
+    const key = JSON.stringify(planes);
+    const mesh = lastMeshes.get(key) ?? regionMesh(planes);
+    meshes.set(key, mesh);
+    return mesh;
   });
+  lastMeshes = meshes;
+  return regions;
 }
