@@ -8,13 +8,10 @@ import { mergeShared } from './ui/state';
 let state = loadState() ?? DEFAULT_STATE;
 /** The state as this tab last read it from storage or wrote it there. */
 let seen = state;
-let image: ImageBitmap | null = null;
 
 const stage = createStage(document.querySelector<HTMLCanvasElement>('#stage')!);
 const controls = mountControls(document.querySelector<HTMLElement>('#controls')!, state, apply, {
   savePicture: () => stage.toPng(),
-  openImage: showImage,
-  closeImage: () => showImage(null),
 });
 
 function render() {
@@ -24,8 +21,7 @@ function render() {
     current,
     settings,
     inks: presetInks(settings.preset),
-    suggestions: showSuggestions && !image ? suggest(current).map(({ cmyk }) => cmyk) : [],
-    image,
+    suggestions: showSuggestions ? suggest(current).map(({ cmyk }) => cmyk) : [],
   });
 }
 
@@ -42,13 +38,6 @@ function apply(next: AppState) {
   show(next);
   // After a failed save, `seen` stays without this change, so the next save tries to add it again.
   if (saveState(state)) seen = state;
-}
-
-function showImage(next: ImageBitmap | null) {
-  const previous = image;
-  image = next;
-  render();
-  previous?.close();
 }
 
 stage.onPick((current) => apply({ ...state, current }));

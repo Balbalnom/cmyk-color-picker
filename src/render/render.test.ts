@@ -6,15 +6,11 @@ import {
   MARKER_OUTLINE,
   MARKER_RADIUS,
   MARKER_SIZE,
-  PICTURE_MARGIN,
   SPOT_PAPER,
   type Vec3,
-  averageColour,
   blobPosition,
   pickSpot,
   pickSuggestion,
-  pictureArea,
-  pictureBox,
   viewAxes,
 } from './layout';
 import { regionMeshes, roundedBoxMesh } from './regions';
@@ -173,46 +169,5 @@ describe('pickSuggestion', () => {
     const over = { c: 0.51, m: 0.5, y: 0.5, k: 0 };
     const [x, y] = project(blobPosition(under));
     expect(pickSuggestion([under, over], view, x, y)!.cmyk).toBe(over);
-  });
-});
-
-describe('pictures', () => {
-  const STAGE = { width: 1000, height: 1000 };
-
-  test.each([
-    ['wide', { width: 4000, height: 1000 }, { x: 55, y: 389, width: 890, height: 223 }],
-    ['tall', { width: 1000, height: 4000 }, { x: 389, y: 55, width: 223, height: 890 }],
-    ['tiny', { width: 2, height: 2 }, { x: 55, y: 55, width: 890, height: 890 }],
-    ['thread-like', { width: 4096, height: 1 }, { x: 55, y: 500, width: 890, height: 1 }],
-  ])('a %s picture is shown whole and centred', (_name, picture, box) => {
-    expect(pictureBox(picture, STAGE)).toEqual(box);
-  });
-
-  test('the margin has room for the whole marker at the edge of a picture', () => {
-    expect(2 * FRAME * PICTURE_MARGIN).toBeGreaterThan(MARKER_SIZE * MARKER_OUTLINE);
-  });
-
-  const picture = { width: 400, height: 200 };
-  const box = { x: 100, y: 300, width: 800, height: 400 };
-
-  test('a cursor position maps to the picture pixel seen there and those under one dot', () => {
-    const area = pictureArea(picture, box, 300.5, 401, 10);
-    expect(area).toEqual({ x: 100, y: 50, dot: { x: 98, y: 48, width: 5, height: 5 } });
-  });
-
-  test('the dot stays inside the picture at its corners, and is never empty', () => {
-    expect(pictureArea(picture, box, 100, 300, 10)!.dot).toEqual({ x: 0, y: 0, width: 3, height: 3 });
-    expect(pictureArea(picture, box, 899.9, 699.9, 10)!.dot).toEqual({ x: 397, y: 197, width: 3, height: 3 });
-    expect(pictureArea({ width: 2, height: 1 }, box, 899, 699, 10)!.dot).toEqual({ x: 1, y: 0, width: 1, height: 1 });
-  });
-
-  test.each([[99.9, 500], [900, 500], [500, 299.9], [500, 700]])('(%f, %f) is beside the picture', (x, y) => {
-    expect(pictureArea(picture, box, x, y, 10)).toBeNull();
-  });
-
-  test('colours average, and see-through parts count as white', () => {
-    // Opaque red, half see-through black, fully see-through.
-    const pixels = new Uint8Array([255, 0, 0, 255, 0, 0, 0, 128, 0, 0, 0, 0]);
-    expect(averageColour(pixels)).toEqual({ r: 637 / 3, g: 382 / 3, b: 382 / 3 });
   });
 });

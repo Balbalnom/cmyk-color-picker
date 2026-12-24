@@ -5,9 +5,6 @@ import type { AppState, CMYK } from '../types';
 /** Things the panel can ask for that are not part of the state. A rejection's message is written for the user. */
 export type Actions = {
   savePicture(): Promise<Blob>;
-  /** Shows the picture until another one replaces it or it is closed, and then frees it. */
-  openImage(image: ImageBitmap): void;
-  closeImage(): void;
 };
 
 /** What every section gets. `state` is replaced on each change, so read it when it is needed. */
