@@ -1,0 +1,119 @@
+#controls {
+  min-width: 0;
+  line-height: 1.4;
+}
+
+#controls > * {
+  min-width: 0;
+  margin: 0 0 24px;
+  padding: 0;
+  border: 0;
+}
+
+#controls legend,
+#controls h2 {
+  margin: 0 0 4px;
+  padding: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.ui-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 4px;
+}
+
+.ui-row > label {
+  flex: 0 0 68px;
+}
+
+.ui-row > label[for='ui-misregister'],
+.ui-row > label[for='ui-grain'],
+.ui-row > label[for='ui-dot'] {
+  flex-basis: 112px;
+}
+
+.ui-row > output[for] {
+  flex: 0 0 52px;
+  text-align: right;
+}
+
+#controls input,
+#controls button {
+  min-height: 44px;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+}
+
+#controls input[type='range'],
+#controls input[type='text'],
+.ui-row > output[data-value] {
+  flex: 1;
+  min-width: 0;
+}
+
+#controls input[type='range'] {
+  margin: 0;
+  accent-color: #15131a;
+}
+
+#controls input[type='number'] {
+  width: 64px;
+}
+
+#controls input[type='number'],
+#controls input[type='text'],
+#controls button {
+  padding: 0 10px;
+  border: 1px solid #66636b;
+  border-radius: 4px;
+  background: #ecece9;
+}
+
+#controls button {
+  min-width: 44px;
+  cursor: pointer;
+}
+
+#controls input[type='checkbox'] {
+  width: 24px;
+  margin: 0;
+  accent-color: #15131a;
+}
+
+#controls :focus-visible {
+  outline: 3px solid #15131a;
+  outline-offset: 2px;
+}
+
+#controls [aria-invalid='true'] {
+  border-color: #a3123f;
+}
+
+.ui-row:has([aria-invalid='true']) + .ui-hint {
+  color: #a3123f;
+}
+
+/* Two lines are kept free so a message never moves the button being clicked. */
+.ui-hint {
+  min-height: 2.8em;
+  margin: 0;
+  font-size: 14px;
+}
+
+.ui-chip {
+  flex: 0 0 44px;
+  height: 44px;
+  border: 1px solid #66636b;
+  border-radius: 4px;
+}
+
+#ui-saved {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
