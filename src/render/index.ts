@@ -1,15 +1,17 @@
 import { INKS } from '../inks';
-import type { CMYK, RGB, Scene, Stage } from '../types';
+import type { RGB, Scene, Stage } from '../types';
 import {
-  BLOB_SIZE,
-  CURRENT_SCALE,
   FRAME,
+  MARKER_OUTLINE,
+  MARKER_PAPER,
+  MARKER_RADIUS,
+  MARKER_SIZE,
   type View,
   blobPosition,
-  pickBlob,
-  roundedBoxMesh,
+  pickMesh,
   viewAxes,
 } from './layout';
+import { regionMeshes, roundedBoxMesh } from './regions';
 import { DOT_GLSL, PLATE_OFFSETS, SCREEN_ANGLES } from './screen';
 
 const SPIN_SPEED = 0.25; // radians per second
@@ -22,10 +24,11 @@ uniform mat3 viewAxes;
 uniform vec2 viewScale;
 uniform vec3 centre;
 uniform float size;
+uniform float layer;
 void main() {
   // The axes are the columns, so multiplying from the left projects onto them.
   vec3 p = (centre + position * size) * viewAxes;
-  gl_Position = vec4(p.xy * viewScale, 0.0, 1.0);
+  gl_Position = vec4(p.xy * viewScale, layer, 1.0);
 }`;
 
 const INK_FRAGMENT = `#version 300 es
@@ -94,7 +97,7 @@ function createProgram(gl: WebGL2RenderingContext, vertex: string, fragment: str
 }
 
 export function createStage(canvas: HTMLCanvasElement): Stage {
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
   if (!gl) {
     const message = document.createElement('p');
     message.textContent = 'This picture needs WebGL2, which this browser does not support or has turned off.';
@@ -105,10 +108,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const inkPass = createProgram(gl, INK_VERTEX, INK_FRAGMENT);
   const printPass = createProgram(gl, PRINT_VERTEX, PRINT_FRAGMENT);
 
-  const mesh = roundedBoxMesh();
+  const markerMesh = roundedBoxMesh(MARKER_SIZE, MARKER_RADIUS);
+  /** One mesh per swatch, in order. */
+  let regions: number[][] = [];
+  let regionsKey = '';
   const meshBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
-  gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW);
   const position = gl.getAttribLocation(inkPass.program, 'position');
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 3, gl.FLOAT, false, 0, 0);
@@ -119,9 +124,14 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const inkTarget = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, inkTarget);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, inkTexture, 0);
+  const layers = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, layers);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, layers);
 
-  gl.enable(gl.CULL_FACE);
-  gl.blendFunc(gl.ONE, gl.ONE);
+  // Each shape gets its own layer in front of the last one, so it passes the depth test once per pixel.
+  gl.enable(gl.DEPTH_TEST);
+  // C, M and Y add up. K, in the alpha channel, only inks the paper that earlier shapes left bare.
+  gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   gl.useProgram(printPass.program);
   gl.uniform3fv(printPass.uniform('paper'), unitRgb(INKS.paper));
@@ -140,23 +150,38 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     gl.viewport(0, 0, width, height);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, inkTarget);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.useProgram(inkPass.program);
     const scale = Math.min(width, height) / FRAME;
     gl.uniform2f(inkPass.uniform('viewScale'), scale / width, scale / height);
     gl.uniformMatrix3fv(inkPass.uniform('viewAxes'), false, viewAxes(view).flat());
-    const drawBlob = (cmyk: CMYK, size: number) => {
-      gl.uniform3fv(inkPass.uniform('centre'), blobPosition(cmyk));
-      gl.uniform1f(inkPass.uniform('size'), size);
-      gl.uniform4fv(inkPass.uniform('ink'), [cmyk.c, cmyk.m, cmyk.y, cmyk.k]);
-      gl.drawArrays(gl.TRIANGLES, 0, mesh.length / 3);
+    gl.uniform3f(inkPass.uniform('centre'), 0, 0, 0);
+    gl.uniform1f(inkPass.uniform('size'), 1);
+    let layer = 1;
+    const drawShape = (ink: number[], start: number, mesh: number[]) => {
+      layer -= 2 / (regions.length + 4);
+      gl.uniform1f(inkPass.uniform('layer'), layer);
+      gl.uniform4fv(inkPass.uniform('ink'), ink);
+      gl.drawArrays(gl.TRIANGLES, start / 3, mesh.length / 3);
     };
-    for (const { cmyk } of swatches) drawBlob(cmyk, BLOB_SIZE);
-    drawBlob(current, BLOB_SIZE * CURRENT_SCALE);
+    let start = markerMesh.length;
+    swatches.forEach(({ cmyk: { c, m, y, k } }, i) => {
+      drawShape([c, m, y, k], start, regions[i]);
+      start += regions[i].length;
+    });
+
+    // Without blending, the marker replaces the inks under it: a dark outline, a rim of bare paper, then its own inks.
+    gl.disable(gl.BLEND);
+    gl.uniform3fv(inkPass.uniform('centre'), blobPosition(current));
+    gl.uniform1f(inkPass.uniform('size'), MARKER_OUTLINE);
+    drawShape([0, 0, 0, 1], 0, markerMesh);
+    gl.uniform1f(inkPass.uniform('size'), MARKER_PAPER);
+    drawShape([0, 0, 0, 0], 0, markerMesh);
+    gl.uniform1f(inkPass.uniform('size'), 1);
+    drawShape([current.c, current.m, current.y, current.k], 0, markerMesh);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.disable(gl.BLEND);
     gl.useProgram(printPass.program);
     gl.uniform1f(printPass.uniform('pixelRatio'), pixelRatio);
     gl.uniform1f(printPass.uniform('dotPitch'), settings.dotPitch);
@@ -165,7 +190,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
-  canvas.width = 0; // Never a real size, so the first frame always allocates the ink texture.
+  canvas.width = 0; // Never a real size, so the first frame always allocates the ink target.
   let lastTime = 0;
   const tick = (time: number) => {
     frame = requestAnimationFrame(tick);
@@ -181,6 +206,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       canvas.width = width;
       canvas.height = height;
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
       needsDraw = true;
     }
     if (scene.settings.spin && !drag && !reducedMotion.matches) {
@@ -199,7 +225,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     handle: (e: PointerEvent) => void,
   ) => canvas.addEventListener(type, handle, { signal: listeners.signal });
 
-  // Sideways swipes turn the blobs; vertical ones still scroll the page on a phone.
+  // Sideways swipes turn the cube; vertical ones still scroll the page on a phone.
   canvas.style.touchAction = 'pan-y';
   listen('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0) return;
@@ -226,8 +252,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const unit = (2 * FRAME) / Math.min(box.width, box.height);
     const x = (e.clientX - box.left - box.width / 2) * unit;
     const y = (box.top + box.height / 2 - e.clientY) * unit;
-    const id = pickBlob(scene.swatches, view, x, y);
-    if (id !== null) pick(id);
+    const picked = pickMesh(regions, view, x, y);
+    if (picked >= 0) pick(scene.swatches[picked].id);
   });
   listen('pointercancel', () => {
     drag = null;
@@ -236,6 +262,13 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   return {
     setScene(next) {
       scene = next;
+      const positions = next.swatches.map(({ cmyk }) => blobPosition(cmyk));
+      const key = positions.join();
+      if (key !== regionsKey) {
+        regionsKey = key;
+        regions = regionMeshes(positions);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([markerMesh, ...regions].flat()), gl.STATIC_DRAW);
+      }
       needsDraw = true;
     },
     onPick(cb) {
@@ -248,6 +281,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       gl.deleteProgram(printPass.program);
       gl.deleteBuffer(meshBuffer);
       gl.deleteTexture(inkTexture);
+      gl.deleteRenderbuffer(layers);
       gl.deleteFramebuffer(inkTarget);
     },
   };

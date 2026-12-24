@@ -1,10 +1,10 @@
 # color-exp
 
-A CMYK colour picker that shows colours as printed halftone ink. Each colour is a see-through blob in a slowly turning cube, printed as cyan, magenta, yellow and black dots on grey paper. Where blobs overlap, their inks add up.
+A CMYK colour picker that shows colours as printed halftone ink. A slowly turning colour cube is divided between the colours: each one gets the part of the cube nearest to it, as a see-through shape with rounded corners, printed as cyan, magenta, yellow and black dots on grey paper. Where shapes overlap, their cyan, magenta and yellow add up, and their black builds up more slowly.
 
-- Set the current colour, the largest blob, with the CMYK sliders or a hex value.
-- Drag the picture to turn it. Click a blob to load its colour.
-- Save colours as named swatches. They join the 16 built-in ones in the picture.
+- Set the current colour with the CMYK sliders or a hex value. A small marker with a rim of bare paper and a dark outline shows its place in the cube.
+- Drag the picture to turn it. Click a shape to load its colour.
+- Save colours as named swatches. They share the cube with the 16 built-in ones.
 - Change the dot size, grain and misregistration, or stop the spin.
 
 The browser remembers the current colour, saved swatches and settings in localStorage. The picture needs WebGL2.
@@ -24,7 +24,7 @@ This is a print look, not a colour-accurate proof. The ink colours are a match b
 - `src/types.ts`: types shared by every module
 - `src/inks.ts`: ink colours and default print settings
 - `src/color/`: colour conversion and the built-in palette
-- `src/render/`: draws the picture and reports clicked blobs
+- `src/render/`: draws the picture and reports clicked shapes
 - `src/ui/`: controls panel and saved state
 - `src/main.ts`: holds the app state and connects the modules
 

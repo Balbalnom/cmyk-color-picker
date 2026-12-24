@@ -1,6 +1,17 @@
 import { describe, expect, test } from 'vitest';
-import type { CMYK, Swatch } from '../types';
-import { BLOB_SIZE, blobPosition, pickBlob, viewAxes } from './layout';
+import { DB16 } from '../color';
+import type { CMYK } from '../types';
+import {
+  FRAME,
+  MARKER_OUTLINE,
+  MARKER_RADIUS,
+  MARKER_SIZE,
+  type Vec3,
+  blobPosition,
+  pickMesh,
+  viewAxes,
+} from './layout';
+import { regionMeshes, roundedBoxMesh } from './regions';
 import { SCREEN_ANGLES, dotCoverage } from './screen';
 
 const PITCH = 5;
@@ -39,30 +50,85 @@ test('blobs sit at their place in the colour cube', () => {
   expect(blobPosition(CYAN)).toEqual([-0.5, 0.5, 0.5]);
 });
 
-describe('pickBlob', () => {
-  const swatch = (id: string, cmyk: CMYK): Swatch => ({ id, name: id, cmyk });
-  const front = { yaw: 0, pitch: 0 };
+const FRONT = { yaw: 0, pitch: 0 };
+const BACK = { yaw: Math.PI, pitch: 0 };
+const PALETTE = DB16.map(({ cmyk }) => blobPosition(cmyk));
 
-  test('finds the blob under a point in a turned view, and nothing on empty paper', () => {
-    const view = { yaw: 0.6, pitch: 0.5 };
-    const swatches = [swatch('black', BLACK), swatch('cyan', CYAN)];
-    const [right, up] = viewAxes(view).map((axis) =>
-      blobPosition(CYAN).reduce((sum, v, i) => sum + v * axis[i], 0),
-    );
-    expect(pickBlob(swatches, view, right, up)).toBe('cyan');
-    expect(pickBlob(swatches, view, 1.1, 1.1)).toBeNull();
+/** Whether a mesh hides the point both from the front and from the back. */
+function contains(mesh: number[], [x, y, z]: Vec3): boolean {
+  const probe = [x - 0.01, y - 0.01, z, x + 0.02, y - 0.01, z, x - 0.01, y + 0.02, z];
+  return pickMesh([mesh, probe], FRONT, x, y) === 0 && pickMesh([mesh, probe], BACK, -x, y) === 0;
+}
+
+const isInCube = (mesh: number[]) => mesh.every((v) => Math.abs(v) <= 0.5 + 1e-9);
+
+test('the canvas holds the marker with its outline at a cube corner, at any angle', () => {
+  const marker = roundedBoxMesh(MARKER_SIZE, MARKER_RADIUS);
+  const farthest = Math.max(
+    ...Array.from({ length: marker.length / 3 }, (_, i) =>
+      Math.hypot(...marker.slice(3 * i, 3 * i + 3).map((v) => 0.5 + v * MARKER_OUTLINE)),
+    ),
+  );
+  expect(farthest).toBeGreaterThan(0.9); // The mesh is there.
+  expect(farthest).toBeLessThan(FRAME);
+});
+
+describe('regionMeshes', () => {
+  test('gives points of the cube to their nearest swatch', () => {
+    const regions = regionMeshes(PALETTE);
+    let owned = 0;
+    const steps = Array.from({ length: 7 }, (_, i) => (i + 0.47) / 7 - 0.5);
+    const points = steps.flatMap((x) => steps.flatMap((y) => steps.map((z): Vec3 => [x, y, z])));
+    for (const p of points) {
+      const distances = PALETTE.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
+      const nearest = distances.indexOf(Math.min(...distances));
+      const owners = regions.flatMap((mesh, i) => (contains(mesh, p) ? [i] : []));
+      // Only points that the rounding cuts off, near the borders, have no owner.
+      expect([[], [nearest]]).toContainEqual(owners);
+      owned += owners.length;
+    }
+    expect(owned / points.length).toBeGreaterThan(0.75);
   });
 
-  test('takes the one nearest the viewer when blobs overlap, in any order', () => {
-    // From the front, white hides yellow.
-    const stack = [swatch('yellow', { c: 0, m: 0, y: 1, k: 0 }), swatch('white', WHITE)];
-    expect(pickBlob(stack, front, 0.5, 0.5)).toBe('white');
-    expect(pickBlob(stack.reverse(), front, 0.5, 0.5)).toBe('white');
+  test('gives the whole cube to a single swatch, with rounded corners', () => {
+    const [mesh] = regionMeshes([blobPosition(CYAN)]);
+    expect(isInCube(mesh)).toBe(true);
+    for (const p of [[0.499, 0, 0], [-0.499, 0, 0], [0, 0.499, 0], [0, 0, -0.499], [0.4, 0.4, 0.4]] as Vec3[]) {
+      expect(contains(mesh, p)).toBe(true);
+    }
+    expect(contains(mesh, [0.49, 0.49, 0.49])).toBe(false);
   });
 
-  test('misses beside a rounded corner', () => {
-    const corner = 0.5 + BLOB_SIZE * 0.95;
-    expect(pickBlob([swatch('white', WHITE)], front, corner, 0.5)).toBe('white');
-    expect(pickBlob([swatch('white', WHITE)], front, corner, corner)).toBeNull();
+  test('gives a repeated position nothing and leaves the others as they were', () => {
+    // The same black, mixed without the black ink.
+    const black = blobPosition({ c: 1, m: 1, y: 1, k: 0 });
+    const regions = regionMeshes([blobPosition(BLACK), blobPosition(CYAN), black]);
+    expect(regions[2]).toEqual([]);
+    expect(regions.slice(0, 2)).toEqual(regionMeshes([blobPosition(BLACK), blobPosition(CYAN)]));
   });
+
+  test('keeps every region finite, inside the cube and present, even next to near copies', () => {
+    const nearCopies = PALETTE.slice(0, 4).flatMap(([x, y, z]): Vec3[] => [
+      [x + 0.004, y, z],
+      [x + 0.002, y - 0.003, z],
+    ]);
+    for (const mesh of regionMeshes([...PALETTE, ...nearCopies])) {
+      expect(mesh.length).toBeGreaterThan(0);
+      expect(mesh.every(Number.isFinite) && isInCube(mesh)).toBe(true);
+    }
+  });
+});
+
+test('pickMesh returns the visible region nearest the viewer, and nothing on empty paper', () => {
+  const regions = regionMeshes([BLACK, CYAN, WHITE].map(blobPosition));
+  // From the front, white hides black on the right; from behind it is the other way round.
+  expect(pickMesh(regions, FRONT, 0.3, 0)).toBe(2);
+  expect(pickMesh(regions, FRONT, -0.3, 0)).toBe(1);
+  expect(pickMesh(regions, BACK, -0.3, 0)).toBe(0);
+  expect(pickMesh(regions, FRONT, 0.49, 0.49)).toBe(-1);
+
+  const turned = { yaw: 0.6, pitch: 0.5 };
+  const [right, up] = viewAxes(turned).map((axis) => 0.4 * (axis[1] + axis[2] - axis[0]));
+  expect(pickMesh(regions, turned, right, up)).toBe(1);
+  expect(pickMesh(regions, turned, 0.95, 0.95)).toBe(-1);
 });
