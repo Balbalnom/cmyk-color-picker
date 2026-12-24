@@ -26,7 +26,7 @@ const addScaled = (a: Vec3, b: Vec3, scale: number): Vec3 => [
 ];
 const normalize = (a: Vec3) => addScaled([0, 0, 0], a, 1 / Math.hypot(...a));
 
-function boxPlanes(halfSide: number): Plane[] {
+export function boxPlanes(halfSide: number): Plane[] {
   const normals: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
   return normals.map((normal) => ({ normal, distance: halfSide }));
 }
@@ -46,24 +46,27 @@ function clip(polygon: Vec3[], { normal, distance }: Plane): Vec3[] {
   return out;
 }
 
+/** The part of a plane that lies inside all the other planes, or an empty list if there is none. */
+function faceCorners(plane: Plane, planes: Plane[]): Vec3[] {
+  const { normal, distance } = plane;
+  const u = normalize(cross(normal, Math.abs(normal[0]) < 0.7 ? [1, 0, 0] : [0, 1, 0]));
+  const v = cross(normal, u);
+  // A square on the plane, large enough to cover the whole cube, turning counter-clockwise.
+  let corners = [[-2, -2], [2, -2], [2, 2], [-2, 2]].map(([a, b]) =>
+    addScaled(addScaled(addScaled([0, 0, 0], normal, distance), u, a), v, b),
+  );
+  for (const other of planes) if (other !== plane) corners = clip(corners, other);
+  // Planes meeting in one point leave edges without length, which have no direction.
+  corners = corners.filter((p, i) => Math.hypot(...addScaled(p, corners.at(i - 1)!, -1)) > 1e-9);
+  return corners.length > 2 ? corners : [];
+}
+
 /** Faces of the solid inside all planes, each plane first moved inwards by inset. Empty if nothing is left. */
 function solidFaces(planes: Plane[], inset: number): { normal: Vec3; corners: Vec3[] }[] {
   const moved = planes.map(({ normal, distance }) => ({ normal, distance: distance - inset }));
   return moved
-    .map((plane) => {
-      const { normal, distance } = plane;
-      const u = normalize(cross(normal, Math.abs(normal[0]) < 0.7 ? [1, 0, 0] : [0, 1, 0]));
-      const v = cross(normal, u);
-      // A square on the plane, large enough to cover the whole cube, turning counter-clockwise.
-      let corners = [[-2, -2], [2, -2], [2, 2], [-2, 2]].map(([a, b]) =>
-        addScaled(addScaled(addScaled([0, 0, 0], normal, distance), u, a), v, b),
-      );
-      for (const other of moved) if (other !== plane) corners = clip(corners, other);
-      // Planes meeting in one point leave edges without length, which have no direction.
-      corners = corners.filter((p, i) => Math.hypot(...addScaled(p, corners.at(i - 1)!, -1)) > 1e-9);
-      return { normal, corners };
-    })
-    .filter(({ corners }) => corners.length > 2);
+    .map((plane) => ({ normal: plane.normal, corners: faceCorners(plane, moved) }))
+    .filter(({ corners }) => corners.length > 0);
 }
 
 /**
@@ -110,6 +113,22 @@ function roundedMesh(planes: Plane[], radius: number): number[] {
 /** Triangles of a rounded box around the origin. */
 export const roundedBoxMesh = (halfSide: number, radius: number) => roundedMesh(boxPlanes(halfSide), radius);
 
+/** The plane halfway between two positions, facing away from p. */
+export function planeBetween(p: Vec3, q: Vec3): Plane {
+  const normal = normalize(addScaled(q, p, -1));
+  return { normal, distance: (dot(normal, p) + dot(normal, q)) / 2 };
+}
+
+/** Triangles of the rounded solid inside the planes, less round if the solid is thin. */
+export function regionMesh(planes: Plane[]): number[] {
+  let radius = REGION_RADIUS;
+  while (radius > SAME_POSITION / 10 && solidFaces(planes, radius / MAX_ROUNDNESS).length === 0) radius *= 0.8;
+  return roundedMesh(planes, radius);
+}
+
+/** The meshes of the last division by their planes. Most of them stay the same when one position comes or goes. */
+let lastMeshes = new Map<string, number[]>();
+
 /**
  * Divides the colour cube: the triangles of the rounded part nearer to each position than to any other.
  * A repeated position gets none.
@@ -117,16 +136,24 @@ export const roundedBoxMesh = (halfSide: number, radius: number) => roundedMesh(
 export function regionMeshes(positions: Vec3[]): number[][] {
   const distanceBetween = (a: Vec3, b: Vec3) => Math.hypot(...addScaled(a, b, -1));
   const isFirst = positions.map((p, i) => !positions.slice(0, i).some((q) => distanceBetween(p, q) < SAME_POSITION));
-  return positions.map((p, i) => {
+  const meshes = new Map<string, number[]>();
+  const regions = positions.map((p, i) => {
     if (!isFirst[i]) return [];
     const planes = boxPlanes(0.5);
-    positions.forEach((q, j) => {
-      if (j === i || !isFirst[j]) return;
-      const normal = normalize(addScaled(q, p, -1));
-      planes.push({ normal, distance: (dot(normal, p) + dot(normal, q)) / 2 });
-    });
-    let radius = REGION_RADIUS;
-    while (radius > SAME_POSITION / 10 && solidFaces(planes, radius / MAX_ROUNDNESS).length === 0) radius *= 0.8;
-    return roundedMesh(planes, radius);
+    // Nearest first, so that far planes are soon seen to miss the region. Leaving those out also keeps
+    // the rounded shape: every ball that fits in the region is inside them too.
+    const others = positions
+      .filter((_, j) => j !== i && isFirst[j])
+      .sort((a, b) => distanceBetween(a, p) - distanceBetween(b, p));
+    for (const q of others) {
+      const plane = planeBetween(p, q);
+      if (faceCorners(plane, planes).length > 0) planes.push(plane);
+    }
+    const key = JSON.stringify(planes);
+    const mesh = lastMeshes.get(key) ?? regionMesh(planes);
+    meshes.set(key, mesh);
+    return mesh;
   });
+  lastMeshes = meshes;
+  return regions;
 }
