@@ -407,7 +407,15 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       if (key !== regionsKey) {
         regionsKey = key;
         regions = regionMeshes(positions);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([markerMesh, ...regions].flat()), gl.STATIC_DRAW);
+        // The marker comes first and the regions follow in order: draw works out its offsets from that.
+        const meshes = [markerMesh, ...regions];
+        const vertices = new Float32Array(meshes.reduce((length, mesh) => length + mesh.length, 0));
+        let start = 0;
+        for (const mesh of meshes) {
+          vertices.set(mesh, start);
+          start += mesh.length;
+        }
+        gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
       }
       needsDraw = true;
     },
