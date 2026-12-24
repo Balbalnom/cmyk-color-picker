@@ -1,6 +1,6 @@
 import { cmykToRgb, DB16, hexToRgb, rgbToCmyk, rgbToHex } from '../color';
 import { DEFAULT_SETTINGS } from '../inks';
-import type { AppState, CMYK } from '../types';
+import type { AppState, CMYK, Swatch } from '../types';
 
 const STORAGE_KEY = 'cmyk-picker/v2';
 /** Has no palette, showSuggestions, layers or preset. */
@@ -56,13 +56,7 @@ export function formatColour(cmyk: CMYK) {
 }
 
 export function loadState(): AppState | null {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    const value: unknown = stored ? JSON.parse(stored) : fromV1(JSON.parse(localStorage.getItem(V1_STORAGE_KEY)!));
-    return isAppState(value) ? value : null;
-  } catch {
-    return null;
-  }
+  return readState(STORAGE_KEY) ?? readState(V1_STORAGE_KEY);
 }
 
 export function saveState(state: AppState): void {
@@ -73,34 +67,72 @@ export function saveState(state: AppState): void {
   }
 }
 
-function fromV1(value: any) {
-  const { palette, showSuggestions } = DEFAULT_STATE;
-  const { layers, preset } = DEFAULT_SETTINGS;
-  return { ...value, palette, showSuggestions, settings: { ...value.settings, layers, preset } };
+/** Keeps every valid part and uses the default for the rest. Returns null when no part is valid. */
+function readState(key: string): AppState | null {
+  let value: any;
+  try {
+    value = JSON.parse(localStorage.getItem(key)!);
+  } catch {
+    return null;
+  }
+  let readable = false;
+  function or<T>(part: T | undefined, fallback: T): T {
+    if (part === undefined) return fallback;
+    readable = true;
+    return part;
+  }
+
+  const { current, saved, settings, palette, showSuggestions } = DEFAULT_STATE;
+  const { layers } = settings;
+  const stored = value?.settings;
+  const swatches = readSwatches(value?.palette?.swatches);
+  const state: AppState = {
+    current: or(readCmyk(value?.current), current),
+    saved: or(readSwatches(value?.saved), saved),
+    // The ranges are those of the sliders in settings.ts.
+    settings: {
+      dotPitch: or(readNumber(stored?.dotPitch, 3, 12), settings.dotPitch),
+      grain: or(readNumber(stored?.grain, 0, 1), settings.grain),
+      misregister: or(readNumber(stored?.misregister, 0, 1), settings.misregister),
+      spin: or(readFlag(stored?.spin), settings.spin),
+      layers: {
+        c: or(readFlag(stored?.layers?.c), layers.c),
+        m: or(readFlag(stored?.layers?.m), layers.m),
+        y: or(readFlag(stored?.layers?.y), layers.y),
+        k: or(readFlag(stored?.layers?.k), layers.k),
+      },
+      preset: or(readText(stored?.preset), settings.preset),
+    },
+    // Without its colours a palette's name means nothing, and DB16 would be the wrong name for other colours.
+    palette: or(swatches && { name: readText(value.palette.name) ?? 'Imported palette', swatches }, palette),
+    showSuggestions: or(readFlag(value?.showSuggestions), showSuggestions),
+  };
+  return readable ? state : null;
 }
 
-// Property reads on null throw, which loadState treats as a wrong shape.
-function isAppState(value: any): value is AppState {
-  const { current, saved, settings, palette, showSuggestions } = value;
-  const { c, m, y, k } = settings.layers;
-  return (
-    isCmyk(current) &&
-    isSwatches(saved) &&
-    [settings.dotPitch, settings.grain, settings.misregister].every(Number.isFinite) &&
-    typeof settings.preset === 'string' &&
-    typeof palette.name === 'string' &&
-    isSwatches(palette.swatches) &&
-    [settings.spin, c, m, y, k, showSuggestions].every((flag) => typeof flag === 'boolean')
-  );
+const readFlag = (value: unknown) => (typeof value === 'boolean' ? value : undefined);
+const readText = (value: unknown) => (typeof value === 'string' ? value : undefined);
+const readNumber = (value: unknown, min: number, max: number) =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : undefined;
+
+function readCmyk(value: any): CMYK | undefined {
+  const [c, m, y, k] = ['c', 'm', 'y', 'k'].map((ink) => readNumber(value?.[ink], 0, 1));
+  if (c === undefined || m === undefined || y === undefined || k === undefined) return;
+  return { c, m, y, k };
 }
 
-function isSwatches(value: any): boolean {
-  return (
-    Array.isArray(value) &&
-    value.every(({ id, name, cmyk }) => typeof id === 'string' && typeof name === 'string' && isCmyk(cmyk))
-  );
-}
-
-function isCmyk({ c, m, y, k }: any): boolean {
-  return [c, m, y, k].every(Number.isFinite);
+/** Drops broken swatches. Returns undefined when that leaves none. */
+function readSwatches(value: unknown): Swatch[] | undefined {
+  if (!Array.isArray(value)) return;
+  const swatches = new Map<string, Swatch>();
+  for (const swatch of value) {
+    let id = readText(swatch?.id);
+    const name = readText(swatch?.name);
+    const cmyk = readCmyk(swatch?.cmyk);
+    if (id === undefined || name === undefined || !cmyk) continue;
+    // Not random: every read, in every tab, must give a repeated id the same new one.
+    while (swatches.has(id)) id += '-2';
+    swatches.set(id, { id, name, cmyk });
+  }
+  return value.length && !swatches.size ? undefined : [...swatches.values()];
 }
